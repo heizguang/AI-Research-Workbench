@@ -4,6 +4,7 @@ API路由定义
 支持异步处理：先返回任务ID，后台处理
 """
 
+from collections import deque
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, BackgroundTasks, Body, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
@@ -62,15 +63,23 @@ tasks = {}
 
 
 def load_tasks():
-    """恢复任务状态（从持久化存储加载）"""
+    """恢复任务状态（从持久化存储加载，并将重启前未完成任务标记为失败）"""
     global tasks
     tasks_file = "./data/tasks.json"
     try:
         if os.path.exists(tasks_file):
             with open(tasks_file, 'r', encoding='utf-8') as f:
                 saved_tasks = json.load(f)
-                tasks.update(saved_tasks)
-                logger.info(f"[Router] 从 tasks.json 恢复了 {len(saved_tasks)} 个任务")
+            recovered = 0
+            for tid, tdata in saved_tasks.items():
+                if isinstance(tdata, dict) and tdata.get("status") in ("processing", "running"):
+                    tdata["status"] = "failed"
+                    tdata["error"] = "服务重启导致任务中断"
+                    recovered += 1
+            tasks.update(saved_tasks)
+            logger.info(f"[Router] 从 tasks.json 恢复了 {len(saved_tasks)} 个任务（中断回收: {recovered}）")
+            if recovered > 0:
+                save_tasks()
         else:
             logger.info("[Router] tasks.json 不存在，任务状态为空")
     except Exception as e:
@@ -1409,8 +1418,25 @@ async def save_memory():
 
 @router.get("/health")
 async def health_check():
-    """健康检查"""
-    return {"status": "healthy", "timestamp": datetime.now().isoformat()}
+    """结构化健康检查"""
+    engine = _get_agent_loop_engine()
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
+    active_tasks = sum(
+        1 for t in tasks.values()
+        if isinstance(t, dict) and t.get("status") in ("processing", "running")
+    )
+    return {
+        "status": "healthy",
+        "timestamp": datetime.now().isoformat(),
+        "checks": {
+            "llm_configured": bool(api_key and not api_key.startswith("your_")),
+            "tavily_configured": bool(tavily_key and not tavily_key.startswith("your_")),
+            "tools_registered": len(engine.tool_registry.get_all_tools()),
+            "active_tasks": active_tasks,
+            "data_dir_writable": os.access("./data", os.W_OK),
+        },
+    }
 
 
 # 报告存储相关接口
@@ -1495,10 +1521,10 @@ async def delete_report(report_id: str):
 
 @router.get("/logs", response_model=APIResponse)
 async def get_logs(lines: int = 200, log_type: str = "backend"):
-    """获取日志内容"""
+    """获取日志内容（有界尾部读取，避免大文件占满内存）"""
     try:
-        # 确定日志文件路径
-        project_root = Path(__file__).parent.parent.parent
+        lines = max(1, min(lines, 5000))
+        project_root = Path(__file__).resolve().parent.parent.parent
         if log_type == "backend":
             log_file = project_root / "backend.log"
         elif log_type == "frontend":
@@ -1506,33 +1532,39 @@ async def get_logs(lines: int = 200, log_type: str = "backend"):
         else:
             raise HTTPException(status_code=400, detail="log_type 必须是 backend 或 frontend")
 
-        # 如果文件不存在，尝试其他路径
         if not log_file.exists():
-            # 尝试相对于工作目录的路径
             alt_log_file = Path("./backend.log") if log_type == "backend" else Path("./frontend.log")
             if alt_log_file.exists():
                 log_file = alt_log_file
             else:
                 return APIResponse(
                     success=True,
-                    data={"lines": [], "file": str(log_file), "exists": False},
+                    data={
+                        "lines": [],
+                        "file": str(log_file),
+                        "exists": False,
+                        "total_lines": 0,
+                        "showing": 0,
+                    },
                     message="日志文件不存在"
                 )
 
-        # 读取最后 N 行
+        tail = deque(maxlen=lines)
+        total_lines = 0
         with open(log_file, 'r', encoding='utf-8', errors='ignore') as f:
-            all_lines = f.readlines()
-            last_lines = all_lines[-lines:] if len(all_lines) > lines else all_lines
-            # 去掉换行符
-            last_lines = [line.rstrip('\n') for line in last_lines]
+            for raw_line in f:
+                total_lines += 1
+                tail.append(raw_line.rstrip('\r\n'))
+        last_lines = list(tail)
 
         return APIResponse(
             success=True,
             data={
                 "lines": last_lines,
                 "file": str(log_file),
-                "total_lines": len(all_lines),
-                "showing": len(last_lines)
+                "exists": True,
+                "total_lines": total_lines,
+                "showing": len(last_lines),
             },
             message="获取日志成功"
         )
@@ -1873,18 +1905,18 @@ async def agent_loop_list_traces():
 
 @router.get("/agent-loop/tools")
 async def agent_loop_get_tools():
-    from core.tool_registry import registry
+    engine = _get_agent_loop_engine()
     return APIResponse(success=True, data={
-        "tools": [{"name": t.name, "description": t.description, "enabled": t.enabled, "timeout": t.timeout, "group": t.group} for t in registry.get_all_tools()]
+        "tools": [{"name": t.name, "description": t.description, "enabled": t.enabled, "timeout": t.timeout, "group": t.group} for t in engine.tool_registry.get_all_tools()]
     })
 
 
 @router.post("/agent-loop/tools/{tool_name}/toggle")
 async def agent_loop_toggle_tool(tool_name: str):
-    from core.tool_registry import registry
-    tool = registry.get_tool(tool_name)
+    engine = _get_agent_loop_engine()
+    tool = engine.tool_registry.get_tool(tool_name)
     if not tool:
         raise HTTPException(status_code=404, detail=f"Tool not found: {tool_name}")
     new_state = not tool.enabled
-    registry.toggle(tool_name, new_state)
+    engine.tool_registry.toggle(tool_name, new_state)
     return APIResponse(success=True, data={"tool": tool_name, "enabled": new_state})
