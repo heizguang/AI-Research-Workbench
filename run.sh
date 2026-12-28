@@ -119,10 +119,19 @@ setup_env() {
             source "$VENV_DIR/bin/activate" 2>/dev/null || true
         }
     elif [ -d "$VENV_DIR" ] && [ -f "$VENV_DIR/bin/activate" ]; then
-        # 标准 venv
+        # 标准 Unix venv
         ENV_TYPE="venv"
+        VENV_PY="$VENV_DIR/bin/python"
+        VENV_PIP="$VENV_DIR/bin/pip"
         echo -e "${GREEN}      使用 venv 环境: $VENV_DIR${NC}"
         source "$VENV_DIR/bin/activate"
+    elif [ -d "$VENV_DIR" ] && [ -f "$VENV_DIR/Scripts/activate" ]; then
+        # Windows Git Bash 下的标准 venv
+        ENV_TYPE="venv-win"
+        VENV_PY="$VENV_DIR/Scripts/python.exe"
+        VENV_PIP="$VENV_DIR/Scripts/pip.exe"
+        echo -e "${GREEN}      使用 Windows venv 环境: $VENV_DIR${NC}"
+        source "$VENV_DIR/Scripts/activate"
     elif [ -d "$VENV_DIR" ]; then
         # 目录存在但不完整 → 删除重建
         echo -e "${YELLOW}      环境已损坏，重新创建...${NC}"
@@ -130,7 +139,15 @@ setup_env() {
         python3 -m venv "$VENV_DIR" 2>/dev/null || python -m venv "$VENV_DIR"
         ENV_TYPE="venv"
         echo -e "${GREEN}      venv 创建成功${NC}"
-        source "$VENV_DIR/bin/activate"
+        if [ -f "$VENV_DIR/bin/activate" ]; then
+            VENV_PY="$VENV_DIR/bin/python"
+            VENV_PIP="$VENV_DIR/bin/pip"
+            source "$VENV_DIR/bin/activate"
+        else
+            VENV_PY="$VENV_DIR/Scripts/python.exe"
+            VENV_PIP="$VENV_DIR/Scripts/pip.exe"
+            source "$VENV_DIR/Scripts/activate"
+        fi
     else
         # 不存在 → 创建标准 venv
         echo -e "${YELLOW}      未找到 Python 环境，正在创建 venv...${NC}"
@@ -141,7 +158,15 @@ setup_env() {
         fi
         ENV_TYPE="venv"
         echo -e "${GREEN}      venv 创建成功${NC}"
-        source "$VENV_DIR/bin/activate"
+        if [ -f "$VENV_DIR/bin/activate" ]; then
+            VENV_PY="$VENV_DIR/bin/python"
+            VENV_PIP="$VENV_DIR/bin/pip"
+            source "$VENV_DIR/bin/activate"
+        else
+            VENV_PY="$VENV_DIR/Scripts/python.exe"
+            VENV_PIP="$VENV_DIR/Scripts/pip.exe"
+            source "$VENV_DIR/Scripts/activate"
+        fi
     fi
 
     # 显示 Python 版本
@@ -152,7 +177,7 @@ setup_env() {
 install_deps() {
     echo -e "${GREEN}[1/3] 安装后端依赖...${NC}"
     cd "$PROJECT_DIR/backend"
-    "$VENV_DIR/bin/pip" install -r requirements.txt -q || { echo -e "${RED}[错误] 后端依赖安装失败${NC}"; exit 1; }
+    "${VENV_PIP:-$VENV_DIR/bin/pip}" install -r requirements.txt -q || { echo -e "${RED}[错误] 后端依赖安装失败${NC}"; exit 1; }
 
     echo -e "${GREEN}[2/3] 检查前端依赖...${NC}"
     if [ ! -d "$PROJECT_DIR/frontend/node_modules" ]; then
@@ -206,7 +231,7 @@ do_start() {
     # 启动后端
     echo -e "${GREEN}[启动] 后端服务 (端口: $BACKEND_PORT)...${NC}"
     cd "$PROJECT_DIR/backend"
-    nohup "$VENV_DIR/bin/python" -m uvicorn main:app --reload --host 0.0.0.0 --port $BACKEND_PORT >> "$PROJECT_DIR/backend.log" 2>&1 &
+    nohup "${VENV_PY:-$VENV_DIR/bin/python}" -m uvicorn main:app --reload --host 0.0.0.0 --port $BACKEND_PORT >> "$PROJECT_DIR/backend.log" 2>&1 &
     echo $! > "$BACKEND_PID_FILE"
     echo -e "${GREEN}      后端 PID: $(cat $BACKEND_PID_FILE)${NC}"
 
@@ -223,7 +248,7 @@ do_start() {
     cd "$PROJECT_DIR"
 
     # 获取公网 IP
-    PUBLIC_IP=$(curl -s ifconfig.me 2>/dev/null || curl -s ip.sb 2>/dev/null || hostname -I | awk '{print $1}')
+    PUBLIC_IP=$(curl -s --max-time 3 ifconfig.me 2>/dev/null || curl -s --max-time 3 ip.sb 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}')
     if [ -z "$PUBLIC_IP" ]; then
         PUBLIC_IP="localhost"
     fi
@@ -341,7 +366,7 @@ do_status() {
     # 访问地址
     if is_running "$BACKEND_PID_FILE" || is_running "$FRONTEND_PID_FILE"; then
         # 获取公网 IP
-        PUBLIC_IP=$(curl -s ifconfig.me 2>/dev/null || curl -s ip.sb 2>/dev/null || hostname -I | awk '{print $1}')
+        PUBLIC_IP=$(curl -s --max-time 3 ifconfig.me 2>/dev/null || curl -s --max-time 3 ip.sb 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}')
         if [ -z "$PUBLIC_IP" ]; then
             PUBLIC_IP="localhost"
         fi

@@ -1,123 +1,91 @@
 """
-API测试
+API 集成测试（无外部计费调用，聚焦路由契约、生命周期注册与存储读写）
 """
 
 import pytest
-import asyncio
-from httpx import AsyncClient
-from backend.main import app
 
 
-@pytest.fixture
-def event_loop():
-    """创建事件循环"""
-    loop = asyncio.get_event_loop_policy().new_event_loop()
-    yield loop
-    loop.close()
+def test_root_and_health(client):
+    r_root = client.get("/")
+    assert r_root.status_code == 200
+    assert "version" in r_root.json()
+
+    r_health = client.get("/health")
+    assert r_health.status_code == 200
+    body = r_health.json()
+    assert body["status"] == "healthy"
+    assert body["checks"]["tools_registered"] >= 8
+
+    r_api_health = client.get("/api/health")
+    assert r_api_health.status_code == 200
+    assert r_api_health.json()["status"] == "healthy"
 
 
-@pytest.fixture
-async def client():
-    """创建测试客户端"""
-    async with AsyncClient(app=app, base_url="http://test") as ac:
-        yield ac
+def test_tools_registered_at_startup_and_toggle(client):
+    resp = client.get("/api/agent-loop/tools")
+    assert resp.status_code == 200
+    tools = resp.json()["data"]["tools"]
+    names = {t["name"] for t in tools}
+    assert {"web_search", "read_file", "write_file", "run_code", "generate_report", "modify_report", "generate_ppt", "ask_user"}.issubset(names)
+
+    t1 = client.post("/api/agent-loop/tools/run_code/toggle")
+    assert t1.status_code == 200
+    toggled_state = t1.json()["data"]["enabled"]
+    # 恢复原状态
+    t2 = client.post("/api/agent-loop/tools/run_code/toggle")
+    assert t2.status_code == 200
+    assert t2.json()["data"]["enabled"] is (not toggled_state)
 
 
-@pytest.mark.asyncio
-async def test_health_check(client):
-    """测试健康检查接口"""
-    response = await client.get("/health")
-    assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "healthy"
+def test_logs_endpoint_and_validation(client):
+    resp = client.get("/api/logs?lines=10&log_type=backend")
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert "exists" in data and "total_lines" in data and "showing" in data
+
+    bad = client.get("/api/logs?log_type=invalid")
+    assert bad.status_code == 400
 
 
-@pytest.mark.asyncio
-async def test_root(client):
-    """测试根路径"""
-    response = await client.get("/")
-    assert response.status_code == 200
-    data = response.json()
-    assert "message" in data
-    assert "version" in data
+def test_upload_rejects_unsupported_extension(client):
+    resp = client.post(
+        "/api/documents/upload",
+        files={"file": ("malware.exe", b"MZ...", "application/octet-stream")},
+    )
+    assert resp.status_code == 400
 
 
-@pytest.mark.asyncio
-async def test_generate_report(client):
-    """测试生成报告接口"""
-    request_data = {
-        "topic": "人工智能发展趋势",
-        "mode": "ai",
-        "format": "markdown"
-    }
+def test_report_storage_crud_lifecycle(client):
+    save_resp = client.post(
+        "/api/reports/save",
+        json={"topic": "Pytest 验证报告", "content": "# 标题\n\n" + "内容" * 200, "format": "markdown", "mode": "ai"},
+    )
+    assert save_resp.status_code == 200
+    report_id = save_resp.json()["data"]["report_id"]
 
-    response = await client.post("/api/reports/generate", json=request_data)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["success"] is True
-    assert "data" in data
+    list_resp = client.get("/api/reports/list?limit=10")
+    assert list_resp.status_code == 200
+    items = list_resp.json()["data"]
+    matched = [r for r in items if r["id"] == report_id]
+    assert len(matched) == 1
+    assert len(matched[0]["content_preview"]) <= 305
 
+    get_resp = client.get(f"/api/reports/{report_id}")
+    assert get_resp.status_code == 200
+    assert get_resp.json()["data"]["topic"] == "Pytest 验证报告"
 
-@pytest.mark.asyncio
-async def test_search(client):
-    """测试搜索接口"""
-    request_data = {
-        "query": "人工智能",
-        "max_results": 5
-    }
+    del_resp = client.delete(f"/api/reports/{report_id}")
+    assert del_resp.status_code == 200
 
-    response = await client.post("/api/search", json=request_data)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["success"] is True
+    gone_resp = client.get(f"/api/reports/{report_id}")
+    assert gone_resp.status_code == 404
 
 
-@pytest.mark.asyncio
-async def test_generate_ppt(client):
-    """测试生成PPT接口"""
-    request_data = {
-        "report_content": "# 测试报告\n\n## 概述\n\n这是一个测试报告。\n\n## 主要内容\n\n- 要点1\n- 要点2\n- 要点3",
-        "template": "default",
-        "style": "professional"
-    }
+def test_ppt_templates_and_history_endpoints(client):
+    tpl = client.get("/api/ppt/templates")
+    assert tpl.status_code == 200
+    assert tpl.json()["success"] is True
 
-    response = await client.post("/api/ppt/generate", json=request_data)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["success"] is True
-
-
-@pytest.mark.asyncio
-async def test_ask_question(client):
-    """测试问答接口"""
-    request_data = {
-        "question": "这个报告的主要内容是什么？",
-        "report": "# 测试报告\n\n这是一个关于人工智能的测试报告。主要内容包括AI的发展趋势和应用场景。"
-    }
-
-    response = await client.post("/api/reports/ask", json=request_data)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["success"] is True
-
-
-@pytest.mark.asyncio
-async def test_get_history(client):
-    """测试获取历史记录接口"""
-    response = await client.get("/api/history")
-    assert response.status_code == 200
-    data = response.json()
-    assert data["success"] is True
-
-
-@pytest.mark.asyncio
-async def test_search_memory(client):
-    """测试搜索记忆接口"""
-    response = await client.get("/api/memory/search", params={"query": "test", "n_results": 5})
-    assert response.status_code == 200
-    data = response.json()
-    assert data["success"] is True
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
+    hist = client.get("/api/history")
+    assert hist.status_code == 200
+    assert hist.json()["success"] is True

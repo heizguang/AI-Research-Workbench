@@ -16,7 +16,7 @@ fi
 # 启动后端服务
 echo "🚀 启动后端服务..."
 cd backend
-uvicorn main:app --host 0.0.0.0 --port 8000 &
+uvicorn main:app --host 0.0.0.0 --port 8081 &
 BACKEND_PID=$!
 cd ..
 
@@ -32,15 +32,15 @@ cd ..
 # 启动前端服务（使用nginx或简单服务器）
 echo "🚀 启动前端服务..."
 cd frontend
-npx serve -s build -l 3000 &
+npx serve -s build -l 3081 &
 FRONTEND_PID=$!
 cd ..
 
 echo "✅ 启动完成！"
 echo ""
-echo "📊 后端服务: http://localhost:8000"
-echo "📊 API文档: http://localhost:8000/docs"
-echo "🌐 前端服务: http://localhost:3000"
+echo "📊 后端服务: http://localhost:8081"
+echo "📊 API文档: http://localhost:8081/docs"
+echo "🌐 前端服务: http://localhost:3081"
 
 # 捕获退出信号
 trap "echo '👋 停止服务...'; kill $BACKEND_PID $FRONTEND_PID; exit" SIGTERM SIGINT

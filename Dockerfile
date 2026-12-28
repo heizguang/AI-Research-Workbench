@@ -35,7 +35,7 @@ ENV PYTHONPATH=/app
 ENV APP_ENV=production
 
 # 暴露端口
-EXPOSE 8000 3000
+EXPOSE 8081 3081
 
 # 启动脚本
 COPY docker-entrypoint.sh /usr/local/bin/
