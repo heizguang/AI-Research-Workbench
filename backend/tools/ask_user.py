@@ -47,17 +47,36 @@ class AskUserTool:
             return json.dumps({"answer": "跳过，请自行判断"})
 
         # 兼容模式：不等待用户输入，直接返回默认回答
-        if getattr(registry, '_no_interactive', False):
+        if registry.is_non_interactive():
             logger.info(f"[ask_user] 兼容模式下自动跳过: {question[:50]}...")
             return json.dumps({"answer": "跳过，请自行判断"})
 
-        tool_call_id = f"call_{hash(question + task_id) & 0x7FFFFFFF:x}"
+        # 优先使用 LLM 真实的 tool_call_id，确保前端弹窗回复能精确命中
+        tool_call_id = registry.get_tool_call_id() or f"call_{hash(question + task_id) & 0x7FFFFFFF:x}"
 
         # 创建等待事件
         event = asyncio.Event()
         if task_id not in _pending_questions:
             _pending_questions[task_id] = {}
         _pending_questions[task_id][tool_call_id] = {"event": event, "answer": None}
+
+        # 通过事件回调向 SSE 流推送 ask_user 事件，触发前端追问弹窗
+        emitter = registry.get_event_emitter()
+        if emitter is not None:
+            try:
+                from core.agent_loop import LoopEvent
+                maybe_coro = emitter(LoopEvent(
+                    loop=0,
+                    type="ask_user",
+                    tool="ask_user",
+                    tool_call_id=tool_call_id,
+                    tool_input={"question": question},
+                    content=question,
+                ))
+                if asyncio.iscoroutine(maybe_coro):
+                    await maybe_coro
+            except Exception as emit_err:
+                logger.warning(f"[ask_user] 推送 SSE 事件失败: {emit_err}")
 
         logger.info(f"[SSE] 发送事件: type=ask_user, tool_call_id={tool_call_id}, question={question[:50]}...")
 

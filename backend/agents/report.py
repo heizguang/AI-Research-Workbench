@@ -26,19 +26,26 @@ class ReportAgent(Agent):
         topic = task.input.get("topic", "")
         content = task.input.get("content", "")
         format = task.input.get("format", "markdown")
+        additional_requirements = (task.input.get("additional_requirements") or "").strip()
 
         if mode == "document":
-            return await self._generate_from_document(content, topic, format)
+            return await self._generate_from_document(content, topic, format, additional_requirements)
         elif content:
             # 有内容（搜索结果）→ 基于内容生成
-            return await self._generate_from_search(content, topic, format)
+            return await self._generate_from_search(content, topic, format, additional_requirements)
         else:
             # 无内容 → 纯 AI 生成
-            return await self._generate_from_ai(topic, format)
+            return await self._generate_from_ai(topic, format, additional_requirements)
 
-    async def _generate_from_ai(self, topic: str, format: str) -> Dict[str, Any]:
+    @staticmethod
+    def _append_requirements(prompt: str, additional_requirements: str) -> str:
+        if additional_requirements:
+            return f"{prompt}\n\n额外写作要求：\n{additional_requirements}"
+        return prompt
+
+    async def _generate_from_ai(self, topic: str, format: str, additional_requirements: str = "") -> Dict[str, Any]:
         """无外部内容时生成报告"""
-        prompt = report_prompts.generate_from_ai(topic, format)
+        prompt = self._append_requirements(report_prompts.generate_from_ai(topic, format), additional_requirements)
         report = await self.think(prompt)
         report = self._extract_and_format_references(report)
 
@@ -50,9 +57,9 @@ class ReportAgent(Agent):
             "sections": self._extract_sections(report)
         }
 
-    async def _generate_from_document(self, content: str, topic: str, format: str) -> Dict[str, Any]:
+    async def _generate_from_document(self, content: str, topic: str, format: str, additional_requirements: str = "") -> Dict[str, Any]:
         """基于文档生成报告"""
-        prompt = report_prompts.generate_from_document(content, topic, format)
+        prompt = self._append_requirements(report_prompts.generate_from_document(content, topic, format), additional_requirements)
         report = await self.think(prompt)
 
         return {
@@ -63,9 +70,9 @@ class ReportAgent(Agent):
             "sections": self._extract_sections(report)
         }
 
-    async def _generate_from_search(self, content: str, topic: str, format: str) -> Dict[str, Any]:
+    async def _generate_from_search(self, content: str, topic: str, format: str, additional_requirements: str = "") -> Dict[str, Any]:
         """基于搜索结果生成报告"""
-        prompt = report_prompts.generate_from_search(content, topic, format)
+        prompt = self._append_requirements(report_prompts.generate_from_search(content, topic, format), additional_requirements)
         report = await self.think(prompt)
         report = self._extract_and_format_references(report)
 

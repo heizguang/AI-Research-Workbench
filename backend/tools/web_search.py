@@ -96,13 +96,22 @@ class WebSearchTool:
                 agent_reach = get_agent_reach_service()
                 fallback_results = await agent_reach.search_all(query, max_results)
                 for r in fallback_results:
-                    all_results.append({
-                        "title": r.title,
-                        "url": r.url,
-                        "snippet": r.snippet,
-                        "score": r.score,
-                        "source": r.source
-                    })
+                    if isinstance(r, dict):
+                        all_results.append({
+                            "title": r.get("title", ""),
+                            "url": r.get("url", ""),
+                            "snippet": r.get("snippet", ""),
+                            "score": r.get("score", 0),
+                            "source": r.get("source", "agent_reach"),
+                        })
+                    else:
+                        all_results.append({
+                            "title": getattr(r, "title", ""),
+                            "url": getattr(r, "url", ""),
+                            "snippet": getattr(r, "snippet", ""),
+                            "score": getattr(r, "score", 0),
+                            "source": getattr(r, "source", "agent_reach"),
+                        })
                 logger.info(f"[web_search] Agent Reach 兜底返回 {len(fallback_results)} 条结果")
             except Exception as e:
                 logger.warning(f"[web_search] Agent Reach 搜索失败: {e}")

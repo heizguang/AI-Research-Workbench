@@ -226,6 +226,7 @@ class AgentLoopRunRequest(BaseModel):
     file_path: Optional[str] = Field(None, description="上传文件路径，有值时走文件报告流程")
     include_search: Optional[bool] = Field(None, description="文件报告时是否补充搜索")
     topic: Optional[str] = Field(None, description="报告主题，文件报告流程使用")
+    additional_requirements: Optional[str] = Field(None, description="额外写作或分析要求")
 
 
 class AgentLoopRunResponse(BaseModel):

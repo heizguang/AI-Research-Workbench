@@ -2,12 +2,18 @@
 工具注册系统 — 管理 Agent Loop 的所有可用工具
 """
 import asyncio
+from contextvars import ContextVar
 import json
 import logging
 import time
 from typing import Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
+
+_current_task_id: ContextVar[Optional[str]] = ContextVar("tool_task_id", default=None)
+_current_tool_call_id: ContextVar[Optional[str]] = ContextVar("tool_call_id", default=None)
+_current_no_interactive: ContextVar[bool] = ContextVar("tool_no_interactive", default=False)
+_current_event_emitter: ContextVar[Optional[Callable]] = ContextVar("tool_event_emitter", default=None)
 
 
 class Tool:
@@ -60,19 +66,47 @@ class ToolRegistry:
     def __init__(self):
         self._tools: Dict[str, Tool] = {}
         self._semaphore = asyncio.Semaphore(5)  # 工具级最大并发 5
-        self._task_context: Dict[str, str] = {}  # {tool_name: task_id} 用于 ask_user 获取 task_id
 
-    def set_task_context(self, task_id: str):
-        """设置当前任务上下文（在工具执行前调用）"""
-        self._task_context["_current_task_id"] = task_id
+    def set_task_context(
+        self,
+        task_id: str,
+        *,
+        no_interactive: Optional[bool] = None,
+        event_emitter: Optional[Callable] = None,
+    ):
+        """设置当前异步协程任务隔离的上下文（基于 ContextVar，并发安全）"""
+        _current_task_id.set(task_id)
+        if no_interactive is not None:
+            _current_no_interactive.set(no_interactive)
+        if event_emitter is not None:
+            _current_event_emitter.set(event_emitter)
 
     def get_task_context(self) -> Optional[str]:
         """获取当前任务 ID"""
-        return self._task_context.get("_current_task_id")
+        return _current_task_id.get()
+
+    def set_tool_call_id(self, tool_call_id: Optional[str]):
+        """设置当前工具调用 ID（供 ask_user 与前端 SSE/reply 精确匹配）"""
+        _current_tool_call_id.set(tool_call_id)
+
+    def get_tool_call_id(self) -> Optional[str]:
+        """获取当前工具调用 ID"""
+        return _current_tool_call_id.get()
+
+    def is_non_interactive(self) -> bool:
+        """当前任务是否处于非交互兼容模式"""
+        return _current_no_interactive.get()
+
+    def get_event_emitter(self) -> Optional[Callable]:
+        """获取当前任务的实时 SSE 事件推送回调"""
+        return _current_event_emitter.get()
 
     def clear_task_context(self):
-        """清除当前任务上下文"""
-        self._task_context.pop("_current_task_id", None)
+        """清除当前任务的 ContextVar 上下文"""
+        _current_task_id.set(None)
+        _current_tool_call_id.set(None)
+        _current_no_interactive.set(False)
+        _current_event_emitter.set(None)
 
     def register(self, tool: Tool):
         """注册工具"""

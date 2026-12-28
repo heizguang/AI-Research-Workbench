@@ -122,8 +122,10 @@ class ModifyReportTool:
         try:
             from agents import ReportAgent
             report_agent = ReportAgent()
-            result = await report_agent.modify_report(report, modifications)
-            return result
+            result = await report_agent.modify_report(report, modifications, format=format)
+            if isinstance(result, dict):
+                return result.get("content", "") or "报告修改完成，但内容为空。"
+            return str(result)
         except Exception as e:
             logger.error(f"[modify_report] 修改失败: {e}")
             return f"报告修改失败: {e}"

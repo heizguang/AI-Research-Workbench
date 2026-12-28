@@ -693,6 +693,44 @@ async def ask_question_stream(request: AskQuestionRequest):
 
 请回答："""
 
+        def _persist_qa_history(final_answer: str):
+            try:
+                qa_history_file = "./data/qa_history.json"
+                os.makedirs("./data", exist_ok=True)
+                qa_history = []
+                if os.path.exists(qa_history_file):
+                    with open(qa_history_file, 'r', encoding='utf-8') as f:
+                        qa_history = _json.load(f)
+
+                session_id = request.session_id or ""
+                existing = None
+                for item in qa_history:
+                    if item.get("session_id") == session_id and session_id:
+                        existing = item
+                        break
+
+                if existing:
+                    existing["messages"].append({"role": "user", "content": question})
+                    existing["messages"].append({"role": "assistant", "content": final_answer})
+                    existing["timestamp"] = datetime.now().isoformat()
+                else:
+                    qa_history.append({
+                        "id": str(uuid.uuid4()),
+                        "session_id": session_id or str(uuid.uuid4()),
+                        "report_topic": report if report else None,
+                        "report_content": report,
+                        "messages": [
+                            {"role": "user", "content": question},
+                            {"role": "assistant", "content": final_answer}
+                        ],
+                        "timestamp": datetime.now().isoformat()
+                    })
+                qa_history = qa_history[-50:]
+                with open(qa_history_file, 'w', encoding='utf-8') as f:
+                    _json.dump(qa_history, f, ensure_ascii=False, indent=2)
+            except Exception as e:
+                logger.warning(f"[QA流式] 保存历史失败: {e}")
+
         if not need_search:
             search_task.cancel()
             # 报告足够，直接流式输出（不搜索，最快）
@@ -706,6 +744,7 @@ async def ask_question_stream(request: AskQuestionRequest):
             elapsed = round(_time.time() - t_start, 2)
             logger.info(f"[QA流式] 回答完成 | chunks: {chunk_count} | 耗时: {elapsed}s | 来源: 报告")
             logger.info(f"[QA流式] 回答内容:\n{full_answer}")
+            _persist_qa_history(full_answer)
             yield f"data: {_json.dumps({'type': 'done', 'sources': ['报告']}, ensure_ascii=False)}\n\n"
             return
 
@@ -797,43 +836,7 @@ async def ask_question_stream(request: AskQuestionRequest):
             yield f"data: {_json.dumps({'type': 'done', 'sources': ['报告']}, ensure_ascii=False)}\n\n"
 
         # 保存历史
-        try:
-            qa_history_file = "./data/qa_history.json"
-            os.makedirs("./data", exist_ok=True)
-            qa_history = []
-            if os.path.exists(qa_history_file):
-                with open(qa_history_file, 'r', encoding='utf-8') as f:
-                    qa_history = _json.load(f)
-
-            session_id = request.session_id or ""
-            existing = None
-            for item in qa_history:
-                if item.get("session_id") == session_id and session_id:
-                    existing = item
-                    break
-
-            final_answer = full_answer  # 用流式回答保存
-            if existing:
-                existing["messages"].append({"role": "user", "content": question})
-                existing["messages"].append({"role": "assistant", "content": final_answer})
-                existing["timestamp"] = datetime.now().isoformat()
-            else:
-                qa_history.append({
-                    "id": str(uuid.uuid4()),
-                    "session_id": session_id or str(uuid.uuid4()),
-                    "report_topic": report if report else None,
-                    "report_content": report,
-                    "messages": [
-                        {"role": "user", "content": question},
-                        {"role": "assistant", "content": final_answer}
-                    ],
-                    "timestamp": datetime.now().isoformat()
-                })
-            qa_history = qa_history[-50:]
-            with open(qa_history_file, 'w', encoding='utf-8') as f:
-                _json.dump(qa_history, f, ensure_ascii=False, indent=2)
-        except Exception as e:
-            logger.warning(f"[QA流式] 保存历史失败: {e}")
+        _persist_qa_history(full_answer)
 
     return StreamingResponse(
         event_generator(),
@@ -1163,10 +1166,16 @@ async def get_search_task_status(task_id: str):
         )
 
 
+MAX_UPLOAD_SIZE_BYTES = 50 * 1024 * 1024  # 50MB
+
+
 @router.post("/documents/upload", response_model=APIResponse)
 async def upload_document(file: UploadFile = File(...)):
     """上传文档"""
     try:
+        if not file.filename:
+            raise HTTPException(status_code=400, detail="文件名不能为空")
+
         # 验证文件类型
         allowed_types = [".pdf", ".docx", ".doc", ".txt", ".md"]
         file_ext = os.path.splitext(file.filename)[1].lower()
@@ -1177,8 +1186,19 @@ async def upload_document(file: UploadFile = File(...)):
                 detail=f"不支持的文件类型: {file_ext}，支持的类型: {', '.join(allowed_types)}"
             )
 
+        if file.size is not None and file.size > MAX_UPLOAD_SIZE_BYTES:
+            raise HTTPException(status_code=413, detail="文件过大，最大支持 50MB")
+
         # 保存文件
         file_path = await file_service.save_upload_file(file)
+        actual_size = os.path.getsize(file_path) if os.path.exists(file_path) else (file.size or 0)
+        if actual_size > MAX_UPLOAD_SIZE_BYTES:
+            try:
+                os.remove(file_path)
+            except OSError:
+                pass
+            raise HTTPException(status_code=413, detail="文件过大，最大支持 50MB")
+
         # 读取文件内容用于日志
         try:
             with open(file_path, "r", encoding="utf-8") as f:
@@ -1186,7 +1206,7 @@ async def upload_document(file: UploadFile = File(...)):
             content_preview = file_content[:500] + ("..." if len(file_content) > 500 else "")
         except Exception:
             content_preview = "(二进制文件，无法预览)"
-        logger.info(f"[上传] 文件名: {file.filename} | 大小: {file.size} 字节 | 路径: {file_path}")
+        logger.info(f"[上传] 文件名: {file.filename} | 大小: {actual_size} 字节 | 路径: {file_path}")
         logger.info(f"[上传] 文件内容预览:\n{content_preview}")
 
         return APIResponse(
@@ -1194,12 +1214,14 @@ async def upload_document(file: UploadFile = File(...)):
             data=FileUploadResponse(
                 file_path=file_path,
                 file_name=file.filename,
-                file_size=file.size,
+                file_size=actual_size,
                 file_type=file_ext
             ),
             message="文件上传成功"
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -1621,13 +1643,17 @@ def _get_default_memory_manager():
     return get_memory_manager(_get_default_user_id())
 
 
-async def _run_agent_loop_goal(goal: str, tool_group: str, max_loops: int = 20) -> str:
+async def _run_agent_loop_goal(
+    goal: str,
+    tool_group: str,
+    max_loops: int = 20,
+    include_tool_outputs: bool = False,
+) -> str:
     engine = _get_agent_loop_engine()
     task_id = str(uuid.uuid4())[:8]
     final_result = ""
-    tool_results = []  # 收集所有工具返回值（如 PPTX 路径）
-    engine.tool_registry.set_task_context(task_id)
-    engine.tool_registry._no_interactive = True
+    tool_results = []  # 收集工具返回值（仅 PPT 路径提取时按需附加）
+    engine.tool_registry.set_task_context(task_id, no_interactive=True)
     try:
         async for event in engine.run(
             goal=goal,
@@ -1643,9 +1669,7 @@ async def _run_agent_loop_goal(goal: str, tool_group: str, max_loops: int = 20) 
                 tool_results.append(event.tool_output)
     finally:
         engine.tool_registry.clear_task_context()
-        engine.tool_registry._no_interactive = False
-    # 把工具返回值追加到结果末尾，确保 _extract_pptx_path 能找到文件路径
-    if tool_results:
+    if include_tool_outputs and tool_results:
         final_result = final_result + "\n\n" + "\n".join(tool_results)
     return final_result or "Task completed"
 
@@ -1665,8 +1689,17 @@ def _extract_pptx_path(result_text: str) -> str:
             return pptx_path
 
     import re as _re
-    match = _re.search(r'(/\S+\.pptx)', result_text)
-    return match.group(1) if match else ""
+    # 兼容 Windows 盘符路径（含反斜杠或正斜杠）、Unix 绝对路径以及相对 data/ppt 路径
+    patterns = [
+        r'([A-Za-z]:[\\/][^\r\n"\'<>|]+?\.pptx)',
+        r'(\.?/[^\s"\'<>|]+?\.pptx)',
+        r'([^\s"\'<>|\\/]+\.pptx)',
+    ]
+    for pattern in patterns:
+        match = _re.search(pattern, result_text)
+        if match:
+            return match.group(1).strip()
+    return ""
 
 
 async def _run_legacy_request(request: dict) -> dict:
@@ -1710,14 +1743,20 @@ async def _run_legacy_request(request: dict) -> dict:
 
     if action == "generate_ppt":
         report_content = request.get("report_content", "")
-        goal = f"Generate PPT from:\n\n{report_content}"
-        result = await _run_agent_loop_goal(goal, "ppt", max_loops=6)
+        template = request.get("template", "default")
+        style = request.get("style", "professional")
+        options = request.get("options") or {}
+        options_hint = f"\n模板: {template}\n风格: {style}"
+        if options:
+            options_hint += f"\n额外配置: {json.dumps(options, ensure_ascii=False)}"
+        goal = f"请调用 generate_ppt 工具根据以下报告内容生成 PPT：{options_hint}\n\n{report_content}"
+        result = await _run_agent_loop_goal(goal, "ppt", max_loops=6, include_tool_outputs=True)
         return {
             "success": True,
             "ppt": {
                 "pptx_path": _extract_pptx_path(result),
-                "template": request.get("template", "default"),
-                "style": request.get("style", "professional"),
+                "template": template,
+                "style": style,
                 "content": result,
             },
         }
@@ -1740,13 +1779,14 @@ async def _run_legacy_request(request: dict) -> dict:
         from agents import DocumentAgent, Task, TaskType
 
         document_agent = DocumentAgent()
+        analyze_action = request.get("analyze_action") or request.get("action_type") or "analyze"
         result = await document_agent.execute(Task(
             id=str(uuid.uuid4())[:8],
             type=TaskType.DOCUMENT,
             input={
                 "file_path": request.get("file_path", ""),
                 "file_type": request.get("file_type", ""),
-                "action": request.get("action_type", request.get("action", "analyze")),
+                "action": analyze_action,
             },
         ))
         return {"success": True, "analysis": result}
@@ -1815,7 +1855,7 @@ async def agent_loop_run(request: AgentLoopRunRequest, background_tasks: Backgro
             file_path=str(resolved_upload),
             include_search=request.include_search or False,
             format="markdown",
-            additional_requirements=""
+            additional_requirements=request.additional_requirements or "",
         )
         tasks[task_id] = {
             "id": task_id, "type": "file_report", "status": "running",

@@ -511,11 +511,21 @@ class AgentLoopEngine:
                         tool_input=tool_args, content=f"正在执行 {tc['function']['name']}..."
                     )
 
-                # 设置 task_id 上下文（供 ask_user 等工具使用）
-                self.tool_registry.set_task_context(task_id)
+                # 设置当前协程隔离的 task_id 与事件发射器上下文（供 ask_user 实时推送 SSE）
+                task_queue = self._task_queues.get(task_id)
+
+                async def _emit_tool_event(ev: LoopEvent):
+                    if task_queue is not None:
+                        await task_queue.put(("step", ev))
+
+                self.tool_registry.set_task_context(
+                    task_id,
+                    event_emitter=_emit_tool_event if task_queue is not None else None,
+                )
 
                 async def _execute_with_retry(tc: Dict) -> Optional[Dict]:
-                    """执行单个工具调用（含重试逻辑）"""
+                    """执行单个工具调用（含重试逻辑，ContextVar 独立传递 tool_call_id）"""
+                    self.tool_registry.set_tool_call_id(tc.get("id"))
                     tool_name = tc["function"]["name"]
                     try:
                         tool_args = json.loads(tc["function"].get("arguments", "{}"))
