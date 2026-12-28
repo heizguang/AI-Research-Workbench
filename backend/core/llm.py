@@ -6,6 +6,7 @@
 from typing import Optional, List, Dict, Any, AsyncGenerator
 from pydantic import BaseModel
 import json
+import httpx
 import openai
 from openai import AsyncOpenAI
 import os
@@ -95,6 +96,11 @@ class LLM:
             return None
         return value.split(":")[-1] if ":" in value else value
 
+    @staticmethod
+    def _build_timeout() -> httpx.Timeout:
+        read_timeout = float(os.getenv("LLM_TIMEOUT", os.getenv("LLM_TIMEOUT_SECONDS", "120")))
+        return httpx.Timeout(connect=10.0, read=read_timeout, write=30.0, pool=10.0)
+
     def _build_providers(self) -> List[_Provider]:
         """从环境变量构建厂商列表。
 
@@ -104,6 +110,7 @@ class LLM:
         """
         provider_names = os.getenv("LLM_PROVIDERS")
         providers: List[_Provider] = []
+        http_timeout = self._build_timeout()
 
         if provider_names:
             for name in [p.strip() for p in provider_names.split(",") if p.strip()]:
@@ -122,7 +129,12 @@ class LLM:
                 strategic = self._parse_model(
                     os.getenv(f"{prefix}_STRATEGIC_LLM") or os.getenv(f"{prefix}_STRATEGIC")
                 )
-                client = AsyncOpenAI(api_key=api_key, base_url=base_url)
+                client = AsyncOpenAI(
+                    api_key=api_key,
+                    base_url=base_url,
+                    timeout=http_timeout,
+                    max_retries=1,
+                )
                 providers.append(_Provider(name, client, smart, fast, strategic))
 
         if providers:
@@ -133,7 +145,9 @@ class LLM:
         # 向后兼容：单 client 模式
         client = AsyncOpenAI(
             api_key=os.getenv("OPENAI_API_KEY"),
-            base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+            base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+            timeout=http_timeout,
+            max_retries=1,
         )
         smart = self._parse_model(os.getenv("SMART_LLM", "openai:mimo-v2.5-pro"))
         fast = self._parse_model(os.getenv("FAST_LLM", "openai:mimo-v2.5"))
@@ -217,6 +231,8 @@ class LLM:
 
                 response = await client.chat.completions.create(**kwargs)
 
+                if not getattr(response, "choices", None):
+                    raise ValueError(f"provider '{provider_name}' 返回空的 choices")
                 choice = response.choices[0]
                 tool_calls = None
                 if choice.message.tool_calls:
@@ -232,17 +248,20 @@ class LLM:
                         for tc in choice.message.tool_calls
                     ]
 
+                usage = getattr(response, "usage", None)
+                usage_dict = {
+                    "prompt_tokens": getattr(usage, "prompt_tokens", 0) or 0,
+                    "completion_tokens": getattr(usage, "completion_tokens", 0) or 0,
+                    "total_tokens": getattr(usage, "total_tokens", 0) or 0,
+                }
+
                 if idx > 0:
                     logger.info(f"[LLM] 已故障转移至 provider '{provider_name}' 模型 '{model}'")
                 return LLMResponse(
                     content=choice.message.content or "",
-                    model=response.model,
-                    usage={
-                        "prompt_tokens": response.usage.prompt_tokens,
-                        "completion_tokens": response.usage.completion_tokens,
-                        "total_tokens": response.usage.total_tokens
-                    },
-                    finish_reason=choice.finish_reason,
+                    model=getattr(response, "model", None) or model,
+                    usage=usage_dict,
+                    finish_reason=choice.finish_reason or "stop",
                     tool_calls=tool_calls
                 )
             except Exception as e:
@@ -366,28 +385,28 @@ class LLM:
                     # 处理 tool_calls
                     if delta.tool_calls:
                         for tc in delta.tool_calls:
-                            idx = tc.index
-                            if idx not in accumulated_tool_calls:
-                                accumulated_tool_calls[idx] = {
+                            tc_idx = tc.index
+                            if tc_idx not in accumulated_tool_calls:
+                                accumulated_tool_calls[tc_idx] = {
                                     "id": tc.id or "",
                                     "type": "function",
                                     "function": {"name": "", "arguments": ""}
                                 }
                             if tc.id:
-                                accumulated_tool_calls[idx]["id"] = tc.id
+                                accumulated_tool_calls[tc_idx]["id"] = tc.id
                             if tc.function:
                                 if tc.function.name:
-                                    accumulated_tool_calls[idx]["function"]["name"] += tc.function.name
+                                    accumulated_tool_calls[tc_idx]["function"]["name"] += tc.function.name
                                 if tc.function.arguments:
-                                    accumulated_tool_calls[idx]["function"]["arguments"] += tc.function.arguments
+                                    accumulated_tool_calls[tc_idx]["function"]["arguments"] += tc.function.arguments
 
                 # 检测模型输出是否被截断
                 if finish_reason == "length":
                     logger.warning(f"[LLM] 模型输出被截断（finish_reason=length），tool_call arguments 可能不完整")
 
                 # 流结束后，发送完整的 tool_calls
-                for idx in sorted(accumulated_tool_calls.keys()):
-                    tc = accumulated_tool_calls[idx]
+                for tc_idx in sorted(accumulated_tool_calls.keys()):
+                    tc = accumulated_tool_calls[tc_idx]
                     args_str = tc["function"]["arguments"]
                     # 校验 arguments 是否为合法 JSON
                     if args_str:
@@ -597,9 +616,12 @@ class LLM:
             嵌入向量，失败时返回 None
         """
         try:
+            embedding_model = self._parse_model(
+                os.getenv("OPENAI_EMBEDDING_MODEL") or os.getenv("EMBEDDING")
+            ) or "text-embedding-3-small"
             response = await self.providers[0].client.embeddings.create(
                 input=text,
-                model="text-embedding-3-small"
+                model=embedding_model
             )
             return response.data[0].embedding
         except Exception as e:
