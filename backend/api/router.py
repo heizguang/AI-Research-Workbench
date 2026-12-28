@@ -33,6 +33,7 @@ from services.report_service import ReportService
 from services.ppt_service import PPTService
 from services.file_service import FileService
 from services.report_storage import report_storage
+from utils.path_security import resolve_within_any, safe_resolve_under, sanitize_filename, validate_safe_id
 
 # 配置日志
 logger = logging.getLogger(__name__)
@@ -855,8 +856,9 @@ async def export_report(
     try:
         if not filename:
             filename = f"report_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        safe_name = sanitize_filename(filename, default=f"report_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
 
-        file_path = await report_service.export_report(content, format, filename)
+        file_path = await report_service.export_report(content, format, safe_name)
 
         # format.value 是 "markdown"/"word"/"pdf"，但实际文件扩展名是 "md"/"docx"/"pdf"
         EXT_MAP = {"markdown": "md", "word": "docx", "pdf": "pdf"}
@@ -866,7 +868,7 @@ async def export_report(
             success=True,
             data={
                 "file_path": file_path,
-                "filename": f"{filename}.{real_ext}",
+                "filename": f"{safe_name}.{real_ext}",
                 "format": format.value
             },
             message="报告导出成功"
@@ -879,15 +881,17 @@ async def export_report(
 @router.get("/reports/download/{filename}")
 async def download_report(filename: str):
     """下载报告文件"""
-    # 防止路径遍历攻击
     safe_name = os.path.basename(filename)
-    file_path = os.path.join("./data/exports", safe_name)
-    if not os.path.exists(file_path):
+    try:
+        resolved = safe_resolve_under("./data/exports", safe_name)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="非法文件名")
+    if not resolved.exists() or not resolved.is_file():
         raise HTTPException(status_code=404, detail="文件不存在")
 
     return FileResponse(
-        path=file_path,
-        filename=safe_name,
+        path=str(resolved),
+        filename=resolved.name,
         media_type="application/octet-stream"
     )
 
@@ -1042,23 +1046,25 @@ async def list_generated_ppt():
 
 @router.get("/ppt/download/{filename:path}")
 async def download_ppt(filename: str):
-    """下载PPT文件"""
-    # 安全检查：拒绝空文件名和目录路径
+    """下载PPT文件（严格限制在 PPT 输出目录内）"""
     if not filename or not filename.strip():
         raise HTTPException(status_code=404, detail="文件名不能为空")
+    if ".." in filename.replace("\\", "/").split("/") or Path(filename).is_absolute():
+        raise HTTPException(status_code=400, detail="非法文件路径")
 
-    # 在所有 PPT 目录中查找文件
     file_path = None
     for ppt_dir in _get_ppt_dirs():
-        candidate = ppt_dir / filename
+        try:
+            candidate = safe_resolve_under(ppt_dir, filename)
+        except ValueError:
+            continue
         if candidate.exists() and candidate.is_file():
             file_path = str(candidate)
             break
     if not file_path:
         raise HTTPException(status_code=404, detail="文件不存在")
 
-    # 用于下载的文件名（只取最后一段）
-    download_name = os.path.basename(filename)
+    download_name = Path(file_path).name
 
     return FileResponse(
         path=file_path,
@@ -1201,6 +1207,9 @@ async def upload_document(file: UploadFile = File(...)):
 @router.post("/documents/analyze", response_model=APIResponse)
 async def analyze_document(request: AnalyzeDocumentRequest, background_tasks: BackgroundTasks):
     """分析文档（异步：先返回任务ID，后台处理）"""
+    allowed_uploads = [Path("./data/uploads"), _PROJECT_ROOT / "data" / "uploads"]
+    if resolve_within_any(request.file_path, allowed_uploads, deny_sensitive=True) is None:
+        raise HTTPException(status_code=400, detail="仅允许分析上传目录内的文档")
     task_id = str(uuid.uuid4())
 
     # 初始化任务状态
@@ -1493,6 +1502,8 @@ async def get_report(report_id: str):
             data=report,
             message="获取报告成功"
         )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except HTTPException:
         raise
     except Exception as e:
@@ -1511,6 +1522,8 @@ async def delete_report(report_id: str):
             success=True,
             message="报告删除成功"
         )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except HTTPException:
         raise
     except Exception as e:
@@ -1789,12 +1802,17 @@ async def agent_loop_run(request: AgentLoopRunRequest, background_tasks: Backgro
     task_id = str(uuid.uuid4())[:8]
 
     if request.file_path:
+        # 路径安全校验：仅允许读取上传目录内的文件
+        allowed_uploads = [Path("./data/uploads"), _PROJECT_ROOT / "data" / "uploads"]
+        resolved_upload = resolve_within_any(request.file_path, allowed_uploads, deny_sensitive=True)
+        if resolved_upload is None:
+            raise HTTPException(status_code=400, detail="仅允许访问上传目录内的文件")
         # 有文件：走文件报告流程（DocumentAgent → SearchAgent → ReportAgent）
         topic = request.topic or "文档报告"
         task_id = await engine.run_file_report_in_background(
             task_id=task_id,
             topic=topic,
-            file_path=request.file_path,
+            file_path=str(resolved_upload),
             include_search=request.include_search or False,
             format="markdown",
             additional_requirements=""
@@ -1872,9 +1890,13 @@ async def agent_loop_reply(task_id: str, reply: AskUserReply):
 
 @router.get("/agent-loop/{task_id}/trace")
 async def agent_loop_get_trace(task_id: str):
-    traces_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "traces")
-    trace_path = os.path.join(traces_dir, f"{task_id}.json")
-    if not os.path.exists(trace_path):
+    try:
+        safe_id = validate_safe_id(task_id, "task_id")
+        traces_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "traces")
+        trace_path = safe_resolve_under(traces_dir, f"{safe_id}.json")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not trace_path.exists():
         raise HTTPException(status_code=404, detail="Trace not found")
     with open(trace_path, "r", encoding="utf-8") as f:
         return APIResponse(success=True, data=json.load(f))

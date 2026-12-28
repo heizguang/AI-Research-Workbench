@@ -16,6 +16,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
+from utils.path_security import safe_resolve_under, sanitize_filename
 
 
 class ReportService:
@@ -53,7 +54,8 @@ class ReportService:
 
     async def _export_markdown(self, content: str, filename: str) -> str:
         """导出为Markdown格式"""
-        file_path = os.path.join(self.export_dir, f"{filename}.md")
+        safe_name = sanitize_filename(filename)
+        file_path = str(safe_resolve_under(self.export_dir, f"{safe_name}.md"))
 
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(content)
@@ -64,7 +66,8 @@ class ReportService:
         """导出为Word格式"""
         import re
 
-        file_path = os.path.join(self.export_dir, f"{filename}.docx")
+        safe_name = sanitize_filename(filename)
+        file_path = str(safe_resolve_under(self.export_dir, f"{safe_name}.docx"))
 
         doc = Document()
 
@@ -182,7 +185,8 @@ class ReportService:
         import re
         from xml.sax.saxutils import escape as xml_escape
 
-        file_path = os.path.join(self.export_dir, f"{filename}.pdf")
+        safe_name = sanitize_filename(filename)
+        file_path = str(safe_resolve_under(self.export_dir, f"{safe_name}.pdf"))
 
         # 注册中文字体（宋体优先）
         font_name = 'Helvetica'

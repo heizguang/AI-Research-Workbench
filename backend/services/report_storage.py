@@ -9,6 +9,7 @@ import uuid
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 import aiofiles
+from utils.path_security import safe_resolve_under, validate_safe_id
 
 
 class ReportStorage:
@@ -48,10 +49,13 @@ class ReportStorage:
 
         return report_id
 
+    def _resolve_report_path(self, report_id: str) -> str:
+        safe_id = validate_safe_id(report_id, "report_id")
+        return str(safe_resolve_under(self.storage_dir, f"{safe_id}.json"))
+
     async def get_report(self, report_id: str) -> Optional[Dict[str, Any]]:
         """获取报告"""
-        filename = f"{report_id}.json"
-        file_path = os.path.join(self.storage_dir, filename)
+        file_path = self._resolve_report_path(report_id)
 
         if not os.path.exists(file_path):
             return None
@@ -103,8 +107,7 @@ class ReportStorage:
 
     async def delete_report(self, report_id: str) -> bool:
         """删除报告"""
-        filename = f"{report_id}.json"
-        file_path = os.path.join(self.storage_dir, filename)
+        file_path = self._resolve_report_path(report_id)
 
         if os.path.exists(file_path):
             os.remove(file_path)
@@ -129,8 +132,7 @@ class ReportStorage:
 
         report["updated_at"] = datetime.now().isoformat()
 
-        filename = f"{report_id}.json"
-        file_path = os.path.join(self.storage_dir, filename)
+        file_path = self._resolve_report_path(report_id)
 
         async with aiofiles.open(file_path, 'w', encoding='utf-8') as f:
             await f.write(json.dumps(report, ensure_ascii=False, indent=2))

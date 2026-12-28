@@ -9,12 +9,14 @@ from pathlib import Path
 
 from core.tool_registry import Tool
 
+from utils.path_security import is_sensitive_filename, resolve_within_any, safe_resolve_under
+
 logger = logging.getLogger(__name__)
 
 # 允许的路径
-ALLOWED_READ_PATHS = ["./data/uploads/", "./data/", "./data/reports/", "./data/ppt/"]
-FORBIDDEN_PATHS = ["/etc/", "~/.ssh/", "C:\\Windows\\", "C:\\windows\\"]
-ALLOWED_WRITE_DIR = "./data/"
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+ALLOWED_READ_BASES = [Path("./data"), _PROJECT_ROOT / "data"]
+ALLOWED_WRITE_DIR = "./data"
 
 
 class ReadFileTool:
@@ -64,12 +66,8 @@ class ReadFileTool:
                 return f"错误: 读取文件失败: {e}"
 
     def _is_path_allowed(self, path: str) -> bool:
-        """检查路径是否允许读取"""
-        abs_path = os.path.abspath(path)
-        for forbidden in FORBIDDEN_PATHS:
-            if abs_path.startswith(os.path.abspath(forbidden)):
-                return False
-        return True
+        """检查路径是否允许读取（严格白名单 + 敏感文件拒绝）"""
+        return resolve_within_any(path, ALLOWED_READ_BASES, deny_sensitive=True) is not None
 
 
 class WriteFileTool:
@@ -105,33 +103,36 @@ class WriteFileTool:
         if path == self._last_write["path"] and content_hash == self._last_write["hash"]:
             logger.info(f"[write_file] 跳过重复写入: {path}（内容未变化）")
             return f"文件已存在且内容未变化，跳过写入: {path} ({len(content)} 字符)"
-        self._last_write["path"] = path
-        self._last_write["hash"] = content_hash
-
-        # 安全检查：禁止路径遍历
-        if ".." in path:
-            return "错误: 禁止路径遍历"
 
         # 安全检查：大小限制
         if len(content) > 10 * 1024 * 1024:  # 10MB
             return "错误: 文件内容过大（最大 10MB）"
 
-        # 确保写入 ./data/ 目录
-        data_dir = os.path.abspath(ALLOWED_WRITE_DIR)
-        os.makedirs(data_dir, exist_ok=True)
+        # 规范化常见 ./data/ 前缀（相对写入根目录）
+        normalized = path.replace("\\", "/").strip()
+        for prefix in ("./data/", "data/"):
+            if normalized.startswith(prefix):
+                normalized = normalized[len(prefix):]
+                break
 
-        file_path = os.path.join(data_dir, path)
-        abs_file_path = os.path.abspath(file_path)
+        # 确保写入 ./data/ 目录（防路径遍历、前缀绕过与符号链接逃逸）
+        data_dir = Path(ALLOWED_WRITE_DIR).resolve()
+        data_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            resolved_target = safe_resolve_under(data_dir, normalized)
+        except ValueError:
+            return "错误: 禁止路径遍历，只能写入 ./data/ 目录"
 
-        # 确保路径在 data 目录下
-        if not abs_file_path.startswith(data_dir):
-            return "错误: 只能写入 ./data/ 目录"
+        if is_sensitive_filename(resolved_target):
+            return "错误: 禁止写入受保护的系统文件"
 
         try:
-            os.makedirs(os.path.dirname(abs_file_path), exist_ok=True)
-            with open(abs_file_path, "w", encoding="utf-8") as f:
+            resolved_target.parent.mkdir(parents=True, exist_ok=True)
+            with open(resolved_target, "w", encoding="utf-8") as f:
                 f.write(content)
-            return f"文件已写入: {abs_file_path} ({len(content)} 字符)"
+            self._last_write["path"] = path
+            self._last_write["hash"] = content_hash
+            return f"文件已写入: {resolved_target} ({len(content)} 字符)"
         except Exception as e:
             logger.error(f"[write_file] 写入失败: {e}")
             return f"错误: 写入文件失败: {e}"
