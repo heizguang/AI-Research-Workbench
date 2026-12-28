@@ -113,12 +113,16 @@ const ReportPage: React.FC = () => {
     await executeGenerate(requestData);
   };
 
-  // SSE 控制器（用于中断与卸载清理）
+  // SSE 与长轮询控制器（用于中断与卸载清理）
   const abortControllerRef = useRef<AbortController | null>(null);
+  const modifyAbortRef = useRef<AbortController | null>(null);
+  const pptAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     return () => {
       abortControllerRef.current?.abort();
+      modifyAbortRef.current?.abort();
+      pptAbortRef.current?.abort();
     };
   }, []);
 
@@ -368,17 +372,21 @@ const ReportPage: React.FC = () => {
   const handleModify = async (values: any) => {
     if (!report) return;
 
+    modifyAbortRef.current?.abort();
+    modifyAbortRef.current = null;
     setModifying(true);
+    const modifiedContentRef = { current: '' };
+
     try {
       // 通过 Agent Loop 接口修改报告
-      const goal = `请根据以下要求修改报告：\n${values.modifications}\n\n原报告内容：\n${report.content}`;
+      const goal = `请调用 modify_report 工具根据以下要求修改报告，完成后返回完整修改后的 Markdown 正文：\n${values.modifications}\n\n原报告内容：\n${report.content}`;
 
       const response = await agentLoopAPI.run({
         goal,
-        tool_group: 'full',
+        tool_group: 'report',
         model: 'smart',
         max_loops: 10,
-      }) as any;
+      });
 
       if (!response.task_id) {
         setModifying(false);
@@ -387,21 +395,40 @@ const ReportPage: React.FC = () => {
       }
 
       const taskId = response.task_id;
+      const currentReport = report;
 
-      // 建立 SSE 连接，等待修改结果
-      agentLoopAPI.stream(
+      const controller = agentLoopAPI.stream(
         taskId,
         // onStep
-        (event: any) => {
-          if (event.type === 'done' && event.result) {
-            setReport({
-              ...report,
-              content: event.result,
-              sections: [],
-            });
+        (event) => {
+          if (event.type === 'tool_call') {
+            if (event.tool === 'modify_report' && event.tool_output) {
+              modifiedContentRef.current = event.tool_output;
+            } else if (event.tool === 'write_file' && event.tool_input?.content) {
+              modifiedContentRef.current = event.tool_input.content;
+            }
+          } else if (event.type === 'done') {
+            const updatedContent = modifiedContentRef.current || event.result || '';
+            if (updatedContent) {
+              setReport({
+                ...currentReport,
+                content: updatedContent,
+                sections: [],
+              });
+              reportAPI
+                .save(currentReport.topic, updatedContent, currentReport.format || 'markdown', currentReport.mode || 'ai')
+                .then((res) => {
+                  if (res.success) {
+                    window.dispatchEvent(new CustomEvent('report-saved'));
+                  }
+                })
+                .catch((err) => console.error('保存修改后的报告失败:', err));
+              message.success('报告修改成功并已保存！');
+              setShowModify(false);
+            } else {
+              message.warning('未获取到修改后的报告内容');
+            }
             setModifying(false);
-            message.success('报告修改成功！');
-            setShowModify(false);
           } else if (event.type === 'error') {
             setModifying(false);
             message.error(event.content || '报告修改失败');
@@ -418,6 +445,7 @@ const ReportPage: React.FC = () => {
         },
       );
 
+      modifyAbortRef.current = controller;
       message.info('正在修改报告，请稍候...');
     } catch (error) {
       message.error('修改报告时出错，请重试');
@@ -463,29 +491,41 @@ const ReportPage: React.FC = () => {
   const handleGeneratePPT = async () => {
     if (!report) return;
 
+    pptAbortRef.current?.abort();
+    const controller = new AbortController();
+    pptAbortRef.current = controller;
     setPptLoading(true);
     try {
-      const response = await pptAPI.generateAndWait({
-        report_content: report.content,
-        template: pptConfig.template,
-        style: 'professional',
-        options: {
-          canvas_format: pptConfig.canvasFormat,
-          color_scheme: pptConfig.colorScheme,
-          custom_colors: pptConfig.customColors,
+      const response = await pptAPI.generateAndWait(
+        {
+          report_content: report.content,
+          template: pptConfig.template,
+          style: pptConfig.style,
+          options: {
+            canvas_format: pptConfig.canvasFormat,
+            color_scheme: pptConfig.colorScheme,
+            custom_colors: pptConfig.customColors,
+          },
         },
-      });
+        undefined,
+        controller.signal,
+      );
+
+      if (controller.signal.aborted) {
+        return;
+      }
 
       if (response.success && response.data) {
-        // 创建下载链接
-        const filename = response.data.pptx_path.split('/').pop() || response.data.pptx_path;
-        const downloadUrl = pptAPI.download(filename);
+        // 优先使用后端返回的 download_url，并兼容 Windows 反斜杠路径
         const backendUrl = getBackendBase();
+        const rawPath = response.data.pptx_path || '';
+        const filename = rawPath.split(/[/\\]/).pop() || rawPath;
+        const downloadUrl = response.data.download_url || pptAPI.download(filename);
         const link = document.createElement('a');
         link.href = downloadUrl.startsWith('http')
           ? downloadUrl
           : `${backendUrl}${downloadUrl}`;
-        link.download = `presentation_${pptConfig.template}_${pptConfig.style}.pptx`;
+        link.download = filename || `presentation_${pptConfig.template}_${pptConfig.style}.pptx`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -496,8 +536,10 @@ const ReportPage: React.FC = () => {
         message.error(response.error || 'PPT 生成失败');
       }
     } catch (error) {
-      message.error('生成 PPT 时出错，请重试');
-      console.error(error);
+      if (!controller.signal.aborted) {
+        message.error('生成 PPT 时出错，请重试');
+        console.error(error);
+      }
     } finally {
       setPptLoading(false);
     }
@@ -674,7 +716,7 @@ const ReportPage: React.FC = () => {
               )
             }
             style={{ height: 'calc(100vh - 200px)' }}
-            bodyStyle={{ height: 'calc(100vh - 280px)', overflowY: 'auto' }}
+            styles={{ body: { height: 'calc(100vh - 280px)', overflowY: 'auto' } }}
           >
             {loading ? (
               <div style={{ textAlign: 'center', padding: '48px 0' }}>
@@ -732,11 +774,26 @@ const ReportPage: React.FC = () => {
                     </Button>
                     <Button
                       type="primary"
-                      onClick={() => {
+                      onClick={async () => {
                         if (report) {
                           setReport({ ...report, content: editContent });
                           setShowModify(false);
-                          message.success('报告已更新');
+                          try {
+                            const res = await reportAPI.save(
+                              report.topic,
+                              editContent,
+                              report.format || 'markdown',
+                              report.mode || 'ai',
+                            );
+                            if (res.success) {
+                              window.dispatchEvent(new CustomEvent('report-saved'));
+                              message.success('报告已更新并保存');
+                            } else {
+                              message.warning('报告已更新，但保存到历史失败');
+                            }
+                          } catch {
+                            message.warning('报告已更新，但保存到历史失败');
+                          }
                         }
                       }}
                     >
