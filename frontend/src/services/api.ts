@@ -230,7 +230,7 @@ export const agentLoopAPI = {
         const response = await fetch(`${baseUrl}/api/agent-loop/${taskId}/stream`, {
           signal: controller.signal,
           credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { Accept: 'text/event-stream' },
         });
 
         if (!response.ok) {
@@ -246,6 +246,45 @@ export const agentLoopAPI = {
 
         const decoder = new TextDecoder();
         let buffer = '';
+        let currentEvent = 'message';
+        let receivedTerminal = false;
+
+        const processLine = (rawLine: string): boolean => {
+          const line = rawLine.replace(/\r$/, '');
+          if (line === '') {
+            currentEvent = 'message';
+            return true;
+          }
+          if (line.startsWith(':')) {
+            // 忽略 SSE 注释与服务端 : heartbeat 保活行
+            return true;
+          }
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim();
+            return true;
+          }
+          if (line.startsWith('data:')) {
+            const payloadStr = line.slice(5).trimStart();
+            if (!payloadStr) return true;
+            try {
+              const data = JSON.parse(payloadStr);
+              if (currentEvent === 'error') {
+                receivedTerminal = true;
+                onError?.(data.message || data.error || '服务端执行异常');
+                return false;
+              }
+              if (currentEvent === 'done') {
+                receivedTerminal = true;
+                onDone?.(data);
+                return false;
+              }
+              onStep?.(data);
+            } catch (parseErr) {
+              console.warn('SSE parse error:', parseErr);
+            }
+          }
+          return true;
+        };
 
         while (true) {
           const { done, value } = await reader.read();
@@ -258,18 +297,25 @@ export const agentLoopAPI = {
           buffer = lines.pop() || '';
 
           for (const line of lines) {
-            if (line.startsWith('data: ')) {
-              try {
-                const data = JSON.parse(line.slice(6));
-                onStep?.(data);
-              } catch (parseErr) {
-                console.warn('SSE parse error:', parseErr);
-              }
+            if (!processLine(line)) {
+              return;
             }
           }
         }
 
-        onDone?.({ status: 'completed' });
+        // 流结束时刷新可能残留的最后一行数据
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          for (const line of buffer.split('\n')) {
+            if (!processLine(line)) {
+              return;
+            }
+          }
+        }
+
+        if (!receivedTerminal) {
+          onDone?.({ status: 'completed' });
+        }
       } catch (err: any) {
         if (err.name !== 'AbortError') {
           onError?.(err.message || '流式请求失败');
