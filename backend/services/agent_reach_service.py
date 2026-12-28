@@ -23,11 +23,35 @@ import asyncio
 import json
 import logging
 import os
+import re
+import shutil
 import subprocess
 from typing import Any, Dict, List, Optional
 from dataclasses import dataclass
+from urllib.parse import quote, urlparse
+import httpx
 
 logger = logging.getLogger(__name__)
+
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _is_safe_http_url(url: str) -> bool:
+    """仅允许合法的 http/https URL，防止 SSRF 协议注入与命令注入"""
+    if not url or not isinstance(url, str):
+        return False
+    try:
+        parsed = urlparse(url.strip())
+        return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+    except Exception:
+        return False
+
+
+def _sanitize_date(date_str: Optional[str]) -> Optional[str]:
+    if not date_str:
+        return None
+    cleaned = date_str.strip()
+    return cleaned if _DATE_RE.match(cleaned) else None
 
 
 @dataclass
@@ -76,55 +100,33 @@ class AgentReachService:
                     return bash_path
         return ""
 
-    def _run_cmd(self, cmd: str, timeout: int = 30) -> Optional[str]:
-        """执行命令并返回输出（服务器环境直接执行，本地通过 venv）"""
+    def _run_argv(self, argv: List[str], timeout: int = 30) -> Optional[str]:
+        """安全执行外部 CLI 命令（不使用 shell / bash -c，完全消除命令注入）"""
+        if not argv:
+            return None
+        executable = shutil.which(argv[0])
+        if not executable:
+            logger.warning(f"[AgentReach] 未找到可执行文件: {argv[0]}")
+            return None
         try:
-            # agent-reach 相关命令需要激活 venv；其他命令（curl/gh/bili）直接执行
-            needs_venv = "agent-reach" in cmd and not cmd.startswith("curl")
-            if needs_venv and os.path.exists(self.venv_activate):
-                full_cmd = f'source "{self.venv_activate}" && {cmd}'
-            else:
-                full_cmd = cmd
-
-            # Windows 下 bash 子进程需要 Unix 格式 PATH
-            env = os.environ.copy()
-            if self.is_windows:
-                # 将 Windows PATH 转换为 bash 兼容格式
-                win_path = env.get("PATH", "")
-                bash_parts = []
-                for p in win_path.split(";"):
-                    p = p.strip()
-                    if not p:
-                        continue
-                    # D:\devlop\nodejs -> /d/devlop/nodejs
-                    if len(p) >= 2 and p[1] == ":":
-                        p = "/" + p[0].lower() + p[2:].replace("\\", "/")
-                    bash_parts.append(p)
-                # 确保 Node.js 路径在 PATH 中
-                node_path = self._get_node_path()
-                if node_path and node_path not in bash_parts:
-                    bash_parts.insert(0, node_path)
-                env["PATH"] = ":".join(bash_parts)
-
             result = subprocess.run(
-                ["bash", "-c", full_cmd],
+                [executable, *argv[1:]],
+                shell=False,
                 capture_output=True,
                 text=True,
                 timeout=timeout,
                 encoding="utf-8",
                 errors="replace",
-                env=env,
             )
             if result.returncode == 0:
                 return result.stdout.strip()
-            else:
-                logger.warning(f"[AgentReach] 命令失败: {cmd}\nstderr: {result.stderr[:300]}")
-                return None
+            logger.warning(f"[AgentReach] 命令失败: {argv[0]}\nstderr: {result.stderr[:300]}")
+            return None
         except subprocess.TimeoutExpired:
-            logger.warning(f"[AgentReach] 命令超时: {cmd}")
+            logger.warning(f"[AgentReach] 命令超时: {argv[0]}")
             return None
         except Exception as e:
-            logger.warning(f"[AgentReach] 命令异常: {cmd} -> {e}")
+            logger.warning(f"[AgentReach] 命令异常: {argv[0]} -> {e}")
             return None
 
     async def search_web(self, query: str, num_results: int = 5,
@@ -133,19 +135,18 @@ class AgentReachService:
         import time
         t0 = time.time()
         logger.info(f"[搜索] Exa 全网搜索开始 | 关键词: {query} | 数量: {num_results}")
-        escaped_query = query.replace('"', '\\"')
-        # 默认搜索最近1年
-        if not start_date:
+        safe_start = _sanitize_date(start_date)
+        if not safe_start:
             from datetime import datetime, timedelta
-            start_date = (datetime.now() - timedelta(days=365)).strftime("%Y-%m-%d")
-        # 构建时间过滤参数
-        date_params = f', startPublishedDate: "{start_date}T00:00:00.000Z"'
-        if end_date:
-            date_params += f', endPublishedDate: "{end_date}T23:59:59.999Z"'
+            safe_start = (datetime.now() - timedelta(days=365)).strftime("%Y-%m-%d")
+        safe_end = _sanitize_date(end_date)
+        date_params = f', startPublishedDate: "{safe_start}T00:00:00.000Z"'
+        if safe_end:
+            date_params += f', endPublishedDate: "{safe_end}T23:59:59.999Z"'
 
-        cmd = f'mcporter call \'exa.web_search_exa(query: "{escaped_query}", numResults: {num_results}{date_params})\''
-
-        output = await asyncio.to_thread(self._run_cmd, cmd, 30)
+        encoded_q = json.dumps(query, ensure_ascii=False)
+        expr = f"exa.web_search_exa(query: {encoded_q}, numResults: {int(num_results)}{date_params})"
+        output = await asyncio.to_thread(self._run_argv, ["mcporter", "call", expr], 30)
         results = self._parse_exa_results(output) if output else []
         elapsed = round(time.time() - t0, 2)
         logger.info(f"[搜索] Exa 全网搜索完成 | 关键词: {query} | 结果: {len(results)} 条 | 耗时: {elapsed}s")
@@ -157,17 +158,18 @@ class AgentReachService:
         import time
         t0 = time.time()
         logger.info(f"[搜索] Exa 代码搜索开始 | 关键词: {query} | tokens: {tokens}")
-        escaped_query = query.replace('"', '\\"')
-        # 默认搜索最近1年
-        if not start_date:
+        safe_start = _sanitize_date(start_date)
+        if not safe_start:
             from datetime import datetime, timedelta
-            start_date = (datetime.now() - timedelta(days=365)).strftime("%Y-%m-%d")
-        date_params = f', startPublishedDate: "{start_date}T00:00:00.000Z"'
-        if end_date:
-            date_params += f', endPublishedDate: "{end_date}T23:59:59.999Z"'
-        cmd = f'mcporter call \'exa.get_code_context_exa(query: "{escaped_query}", tokensNum: {tokens}{date_params})\''
+            safe_start = (datetime.now() - timedelta(days=365)).strftime("%Y-%m-%d")
+        safe_end = _sanitize_date(end_date)
+        date_params = f', startPublishedDate: "{safe_start}T00:00:00.000Z"'
+        if safe_end:
+            date_params += f', endPublishedDate: "{safe_end}T23:59:59.999Z"'
 
-        output = await asyncio.to_thread(self._run_cmd, cmd, 30)
+        encoded_q = json.dumps(query, ensure_ascii=False)
+        expr = f"exa.get_code_context_exa(query: {encoded_q}, tokensNum: {int(tokens)}{date_params})"
+        output = await asyncio.to_thread(self._run_argv, ["mcporter", "call", expr], 30)
         results = self._parse_exa_results(output) if output else []
         elapsed = round(time.time() - t0, 2)
         logger.info(f"[搜索] Exa 代码搜索完成 | 关键词: {query} | 结果: {len(results)} 条 | 耗时: {elapsed}s")
@@ -178,10 +180,13 @@ class AgentReachService:
         import time
         t0 = time.time()
         logger.info(f"[搜索] GitHub 搜索开始 | 关键词: {query} | 数量: {num_results}")
-        escaped_query = query.replace('"', '\\"')
-        cmd = f'gh search repos "{escaped_query}" --sort stars --limit {num_results} --json name,description,url,stargazersCount'
-
-        output = await asyncio.to_thread(self._run_cmd, cmd, 15)
+        argv = [
+            "gh", "search", "repos", query,
+            "--sort", "stars",
+            "--limit", str(int(num_results)),
+            "--json", "name,description,url,stargazersCount",
+        ]
+        output = await asyncio.to_thread(self._run_argv, argv, 15)
         if not output:
             logger.warning(f"[搜索] GitHub 搜索无结果 | 关键词: {query} | 耗时: {round(time.time() - t0, 2)}s")
             return []
@@ -205,27 +210,23 @@ class AgentReachService:
             return []
 
     async def search_bilibili(self, query: str, num_results: int = 5) -> List[Dict]:
-        """使用 B站搜索 API 搜索视频"""
+        """使用 B站搜索 API 搜索视频（httpx 原生请求）"""
         import time
-        import urllib.parse
         t0 = time.time()
         logger.info(f"[搜索] B站搜索开始 | 关键词: {query} | 数量: {num_results}")
-
-        encoded_query = urllib.parse.quote(query)
-        cmd = f'curl -s "https://api.bilibili.com/x/web-interface/search/all/v2?keyword={encoded_query}&page=1&page_size={num_results}" -H "User-Agent: agent-reach/1.0"'
-
-        output = await asyncio.to_thread(self._run_cmd, cmd, 15)
-        if not output:
-            logger.warning(f"[搜索] B站搜索无结果 | 关键词: {query} | 耗时: {round(time.time() - t0, 2)}s")
-            return []
-
+        url = "https://api.bilibili.com/x/web-interface/search/all/v2"
+        params = {"keyword": query, "page": 1, "page_size": int(num_results)}
+        headers = {"User-Agent": "agent-reach/1.0"}
         try:
-            data = json.loads(output)
+            async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+                resp = await client.get(url, params=params, headers=headers)
+                resp.raise_for_status()
+                data = resp.json()
             results = []
             for item in data.get("data", {}).get("result", []):
                 if item.get("result_type") == "video":
                     for v in item.get("data", [])[:num_results]:
-                        title = v.get("title", "").replace("<em class=\"keyword\">", "").replace("</em>", "")
+                        title = v.get("title", "").replace('<em class="keyword">', "").replace("</em>", "")
                         results.append({
                             "title": title,
                             "url": f"https://www.bilibili.com/video/{v.get('bvid', '')}",
@@ -235,24 +236,23 @@ class AgentReachService:
                         })
             logger.info(f"[搜索] B站搜索完成 | 关键词: {query} | 结果: {len(results)} 条 | 耗时: {round(time.time() - t0, 2)}s")
             return results[:num_results]
-        except (json.JSONDecodeError, KeyError):
-            logger.warning(f"[搜索] B站搜索解析失败 | 关键词: {query} | 耗时: {round(time.time() - t0, 2)}s")
+        except Exception as e:
+            logger.warning(f"[搜索] B站搜索失败 | 关键词: {query} | 错误: {e} | 耗时: {round(time.time() - t0, 2)}s")
             return []
 
     async def search_v2ex(self, num_results: int = 10) -> List[Dict]:
-        """获取 V2EX 热门话题"""
+        """获取 V2EX 热门话题（httpx 原生请求）"""
         import time
         t0 = time.time()
         logger.info(f"[搜索] V2EX 热门开始 | 数量: {num_results}")
-        cmd = 'curl -s "https://www.v2ex.com/api/topics/hot.json" -H "User-Agent: agent-reach/1.0"'
-
-        output = await asyncio.to_thread(self._run_cmd, cmd, 15)
-        if not output:
-            logger.warning(f"[搜索] V2EX 热门无结果 | 耗时: {round(time.time() - t0, 2)}s")
-            return []
-
         try:
-            topics = json.loads(output)
+            async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+                resp = await client.get(
+                    "https://www.v2ex.com/api/topics/hot.json",
+                    headers={"User-Agent": "agent-reach/1.0"},
+                )
+                resp.raise_for_status()
+                topics = resp.json()
             results = [
                 {
                     "title": t.get("title", ""),
@@ -265,25 +265,30 @@ class AgentReachService:
             ]
             logger.info(f"[搜索] V2EX 热门完成 | 结果: {len(results)} 条 | 耗时: {round(time.time() - t0, 2)}s")
             return results
-        except json.JSONDecodeError:
-            logger.warning(f"[搜索] V2EX 热门解析失败 | 耗时: {round(time.time() - t0, 2)}s")
+        except Exception as e:
+            logger.warning(f"[搜索] V2EX 热门失败 | 错误: {e} | 耗时: {round(time.time() - t0, 2)}s")
             return []
 
     async def read_webpage(self, url: str) -> str:
-        """使用 Jina Reader 读取网页内容"""
-        cmd = f'curl -s "https://r.jina.ai/{url}"'
-
-        output = await asyncio.to_thread(self._run_cmd, cmd, 20)
-        return output or ""
+        """使用 Jina Reader 读取网页内容（校验 http/https scheme）"""
+        if not _is_safe_http_url(url):
+            logger.warning(f"[AgentReach] 拒绝非法 URL: {url!r}")
+            return ""
+        try:
+            async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
+                resp = await client.get(f"https://r.jina.ai/{url.strip()}")
+                resp.raise_for_status()
+                return resp.text.strip()
+        except Exception as e:
+            logger.warning(f"[AgentReach] 网页读取失败: {e}")
+            return ""
 
     # ── 免费中文搜索引擎（无需 API Key）──────────────────────────
 
     def _search_baidu_sync(self, query: str, num_results: int = 5) -> List[Dict]:
         """百度搜索（同步，需在线程中调用）"""
         import time
-        import requests
         from lxml import html
-        from urllib.parse import quote
         t0 = time.time()
         logger.info(f"[搜索] 百度搜索开始 | 关键词: {query} | 数量: {num_results}")
 
@@ -293,7 +298,7 @@ class AgentReachService:
             "Accept-Language": "zh-CN,zh;q=0.9",
         }
         try:
-            resp = requests.get(url, headers=headers, timeout=10)
+            resp = httpx.get(url, headers=headers, timeout=10.0, follow_redirects=True)
             resp.raise_for_status()
             tree = html.fromstring(resp.content)
             results = []
@@ -325,9 +330,7 @@ class AgentReachService:
     def _search_360_sync(self, query: str, num_results: int = 5) -> List[Dict]:
         """360搜索（同步，需在线程中调用）"""
         import time
-        import requests
         from lxml import html
-        from urllib.parse import quote
         t0 = time.time()
         logger.info(f"[搜索] 360搜索开始 | 关键词: {query} | 数量: {num_results}")
 
@@ -337,7 +340,7 @@ class AgentReachService:
             "Accept-Language": "zh-CN,zh;q=0.9",
         }
         try:
-            resp = requests.get(url, headers=headers, timeout=10)
+            resp = httpx.get(url, headers=headers, timeout=10.0, follow_redirects=True)
             resp.raise_for_status()
             tree = html.fromstring(resp.content)
             results = []
@@ -368,9 +371,7 @@ class AgentReachService:
     def _search_sogou_sync(self, query: str, num_results: int = 5) -> List[Dict]:
         """搜狗搜索（同步，需在线程中调用）"""
         import time
-        import requests
         from lxml import html
-        from urllib.parse import quote
         t0 = time.time()
         logger.info(f"[搜索] 搜狗搜索开始 | 关键词: {query} | 数量: {num_results}")
 
@@ -380,7 +381,7 @@ class AgentReachService:
             "Accept-Language": "zh-CN,zh;q=0.9",
         }
         try:
-            resp = requests.get(url, headers=headers, timeout=10)
+            resp = httpx.get(url, headers=headers, timeout=10.0, follow_redirects=True)
             resp.raise_for_status()
             tree = html.fromstring(resp.content)
             results = []
@@ -548,15 +549,19 @@ class AgentReachService:
         return intersection / union if union > 0 else 0.0
 
     async def fetch_full_text(self, url: str, max_chars: int = 15000) -> str:
-        """使用 Jina Reader 抓取网页全文，返回纯文本"""
+        """使用 Jina Reader 抓取网页全文，返回纯文本（httpx 原生请求）"""
         import time
+        if not _is_safe_http_url(url):
+            logger.warning(f"[全文抓取] 拒绝非法 URL: {url!r}")
+            return ""
         t0 = time.time()
         try:
-            jina_url = f"https://r.jina.ai/{url}"
-            cmd = f'curl -sL --max-time 8 "{jina_url}" -H "Accept: text/plain"'
-            output = await asyncio.to_thread(self._run_cmd, cmd, 12)
+            jina_url = f"https://r.jina.ai/{url.strip()}"
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+                resp = await client.get(jina_url, headers={"Accept": "text/plain"})
+                resp.raise_for_status()
+                output = resp.text.strip()
             if output:
-                # 截取前 max_chars 个字符，保留完整段落
                 if len(output) > max_chars:
                     cut_pos = output.rfind("\n", 0, max_chars)
                     output = output[:cut_pos] if cut_pos > max_chars // 2 else output[:max_chars]

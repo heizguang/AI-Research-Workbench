@@ -1,28 +1,63 @@
-"""代码执行工具 — Python 沙箱执行"""
+"""代码执行工具 — 加固 Python 沙箱执行（AST 模块白名单 + 剥离宿主机环境变量）"""
 import asyncio
 import ast
 import logging
-import re
+import os
 import sys
+import tempfile
 from typing import Optional
 
 from core.tool_registry import Tool
 
 logger = logging.getLogger(__name__)
 
-# 禁止导入的危险模块
-FORBIDDEN_MODULES = {"os", "subprocess", "sys", "shutil", "importlib", "__builtins__",
-                     "ctypes", "multiprocessing", "socket", "requests", "http",
-                     "ftp", "smtp", "telnet", "ssh", "pickle", "marshal", "signal",
-                     "threading", "concurrent", "asyncio"}
+# 严格导入白名单（仅允许纯计算、文本、日期、JSON 等无副作用标准库）
+ALLOWED_MODULES = frozenset({
+    "math",
+    "cmath",
+    "statistics",
+    "json",
+    "datetime",
+    "re",
+    "collections",
+    "itertools",
+    "decimal",
+    "fractions",
+    "random",
+    "string",
+    "functools",
+    "operator",
+    "bisect",
+    "heapq",
+    "dataclasses",
+    "enum",
+    "typing",
+    "numbers",
+    "textwrap",
+    "unicodedata",
+})
 
 # 禁止的危险内置函数
-FORBIDDEN_BUILTINS = {"eval", "exec", "compile", "__import__", "open", "input",
-                      "globals", "locals", "vars", "getattr", "setattr", "delattr",
-                      "breakpoint", "help", "memoryview"}
-
-# 禁止通过 __builtins__ 绕过
-FORBIDDEN_BUILTINS_ACCESS = {"__builtins__", "__builtin__"}
+FORBIDDEN_BUILTINS = frozenset({
+    "eval",
+    "exec",
+    "compile",
+    "__import__",
+    "open",
+    "input",
+    "globals",
+    "locals",
+    "vars",
+    "getattr",
+    "setattr",
+    "delattr",
+    "breakpoint",
+    "help",
+    "memoryview",
+    "type",
+    "super",
+    "object",
+})
 
 
 class RunCodeTool:
@@ -30,100 +65,103 @@ class RunCodeTool:
 
     def __init__(self):
         self.name = "run_code"
-        self.description = "执行 Python 代码（沙箱环境）。禁止文件系统写操作、网络请求和导入危险模块。超时 30s。"
+        self.description = (
+            "执行 Python 代码（受限沙箱环境，仅允许数学/统计/JSON/正则/日期等纯计算标准库）。"
+            "禁止文件系统操作、网络请求、环境变量访问与反射逃逸。超时 30s。"
+        )
         self.parameters = {
             "type": "object",
             "properties": {
                 "code": {
                     "type": "string",
-                    "description": "要执行的 Python 代码"
+                    "description": "要执行的 Python 代码",
                 },
                 "language": {
                     "type": "string",
                     "description": "编程语言，目前仅支持 python",
                     "default": "python",
-                    "enum": ["python"]
-                }
+                    "enum": ["python"],
+                },
             },
-            "required": ["code"]
+            "required": ["code"],
         }
         self.timeout = 30
 
     def _check_ast(self, code: str) -> Optional[str]:
-        """使用 AST 解析检查危险代码"""
+        """使用 AST 解析进行白名单导入校验与双下划线反射封锁"""
         try:
             tree = ast.parse(code)
         except SyntaxError as e:
             return f"错误: 语法错误: {e}"
 
         for node in ast.walk(tree):
-            # 检查 import
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name.split(".")[0] in FORBIDDEN_MODULES:
-                        return f"错误: 禁止导入 {alias.name} 模块"
+                    top = alias.name.split(".")[0]
+                    if top not in ALLOWED_MODULES:
+                        return f"错误: 禁止导入模块 {alias.name}（仅允许纯计算标准库白名单）"
             elif isinstance(node, ast.ImportFrom):
-                if node.module and node.module.split(".")[0] in FORBIDDEN_MODULES:
-                    return f"错误: 禁止从 {node.module} 导入模块"
-
-            # 检查危险函数调用
-            elif isinstance(node, ast.Call):
-                if isinstance(node.func, ast.Name):
-                    if node.func.id in FORBIDDEN_BUILTINS:
-                        return f"错误: 禁止调用 {node.func.id}()"
-                elif isinstance(node.func, ast.Attribute):
-                    if isinstance(node.func.value, ast.Name):
-                        full = f"{node.func.value.id}.{node.func.attr}"
-                        if node.func.attr in FORBIDDEN_BUILTINS:
-                            return f"错误: 禁止调用 {full}()"
-                        if node.func.value.id in FORBIDDEN_BUILTINS_ACCESS:
-                            return f"错误: 禁止通过 {node.func.value.id} 绕过安全检查"
-
-            # 检查 __builtins__ 绕过：__builtins__['eval'](...) 或 __builtins__.eval(...)
-            elif isinstance(node, ast.Subscript):
-                if isinstance(node.value, ast.Name) and node.value.id in FORBIDDEN_BUILTINS_ACCESS:
-                    return f"错误: 禁止访问 {node.value.id}"
-
-            # 检查 __builtins__ 赋值
+                if node.level and node.level > 0:
+                    return "错误: 禁止相对导入"
+                top = (node.module or "").split(".")[0]
+                if top not in ALLOWED_MODULES:
+                    return f"错误: 禁止从模块 {node.module} 导入（仅允许纯计算标准库白名单）"
+            elif isinstance(node, ast.Name):
+                if node.id in FORBIDDEN_BUILTINS:
+                    return f"错误: 禁止使用内置标识 {node.id}"
+                if node.id.startswith("__") and node.id.endswith("__"):
+                    return f"错误: 禁止访问双下划线标识 {node.id}"
             elif isinstance(node, ast.Attribute):
-                if isinstance(node.value, ast.Name) and node.value.id in FORBIDDEN_BUILTINS_ACCESS:
-                    return f"错误: 禁止访问 {node.value.id}"
+                if node.attr.startswith("__") and node.attr.endswith("__"):
+                    return f"错误: 禁止访问双下划线属性 {node.attr}"
+                if node.attr in FORBIDDEN_BUILTINS:
+                    return f"错误: 禁止调用受限属性 {node.attr}"
 
-        return None  # 通过检查
+        return None
+
+    def _build_safe_env(self) -> dict:
+        """构建剥离密钥的最小子进程环境变量"""
+        safe_env = {
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        # Windows 下加载 Python/CRT DLL 所需的系统目录（不含任何业务密钥）
+        for key in ("SYSTEMROOT", "WINDIR"):
+            if key in os.environ:
+                safe_env[key] = os.environ[key]
+        return safe_env
 
     async def execute(self, code: str, language: str = "python") -> str:
-        """在沙箱中执行 Python 代码"""
+        """在隔离临时目录与脱敏环境中执行 Python 代码"""
         logger.info(f"[run_code] 执行代码 | 长度: {len(code)}")
+
+        if os.getenv("ENABLE_CODE_RUNNER", "true").lower() in ("0", "false", "no", "off"):
+            return "错误: 代码执行工具已被管理员禁用（ENABLE_CODE_RUNNER=false）"
 
         if language != "python":
             return f"错误: 不支持的语言: {language}"
 
-        # AST 安全检查
         ast_error = self._check_ast(code)
         if ast_error:
             return ast_error
 
-        # 额外正则检查（防止 AST 绕过的攻击）
-        code_lower = code.lower()
-        for func in FORBIDDEN_BUILTINS:
-            if re.search(rf'\b{func}\s*\(', code_lower):
-                # 已在 AST 中检查，这里的 false positive 需要人工处理
-                # 但保留此检查作为额外防线
-                pass
-
-        # 在子进程中执行
+        proc = None
         try:
-            proc = await asyncio.create_subprocess_exec(
-                sys.executable, "-c", code,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                limit=1024 * 10  # 10KB 输出限制
-            )
+            with tempfile.TemporaryDirectory(prefix="workbench_sandbox_") as tmpdir:
+                proc = await asyncio.create_subprocess_exec(
+                    sys.executable, "-I", "-X", "utf8", "-c", code,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    cwd=tmpdir,
+                    env=self._build_safe_env(),
+                    limit=1024 * 64,
+                )
 
-            stdout, stderr = await asyncio.wait_for(
-                proc.communicate(),
-                timeout=self.timeout
-            )
+                stdout, stderr = await asyncio.wait_for(
+                    proc.communicate(),
+                    timeout=self.timeout,
+                )
 
             output = ""
             if stdout:
@@ -137,10 +175,12 @@ class RunCodeTool:
             return output.strip()
 
         except asyncio.TimeoutError:
-            try:
-                proc.kill()
-            except Exception:
-                pass
+            if proc is not None:
+                try:
+                    proc.kill()
+                    await proc.wait()
+                except Exception:
+                    pass
             return f"错误: 代码执行超时（{self.timeout}s）"
         except Exception as e:
             return f"错误: 代码执行失败: {e}"

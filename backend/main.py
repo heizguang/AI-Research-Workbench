@@ -135,7 +135,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# 配置CORS（从环境变量读取允许的域名，默认允许本地开发 + 生产地址）
+# 配置CORS（从环境变量读取允许的域名，默认允许本地开发）
 _cors_origins_env = os.getenv("CORS_ORIGINS", "")
 if _cors_origins_env:
     _cors_origins = [o.strip() for o in _cors_origins_env.split(",") if o.strip()]
@@ -149,15 +149,12 @@ else:
         "http://127.0.0.1:3080",
         "http://127.0.0.1:3081",
         "http://127.0.0.1:8081",
-        "http://120.48.136.242:3080",
-        "http://120.48.136.242:3081",
-        "http://120.48.136.242:8081",
     ]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
-    allow_origin_regex=r'https://.*\.app\.github\.dev',
+    allow_origin_regex=r"^https://[a-zA-Z0-9-]+\.app\.github\.dev$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],

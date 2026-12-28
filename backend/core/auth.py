@@ -3,20 +3,29 @@
 实现JWT认证和用户管理
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from fastapi import HTTPException, Security, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+import logging
 import os
+import threading
+import uuid
 from dotenv import load_dotenv
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 # 配置
-SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-in-production")
+_DEFAULT_INSECURE_SECRET = "your-secret-key-change-in-production"
+SECRET_KEY = os.getenv("SECRET_KEY", _DEFAULT_INSECURE_SECRET)
+if SECRET_KEY == _DEFAULT_INSECURE_SECRET:
+    if os.getenv("APP_ENV", "development").lower() == "production":
+        raise RuntimeError("生产环境必须设置强随机 SECRET_KEY 环境变量")
+    logger.warning("[Auth] 正在使用默认开发 SECRET_KEY，上线前请在 backend/.env 中配置强随机 SECRET_KEY")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))  # 24小时
 
@@ -29,8 +38,8 @@ security = HTTPBearer()
 
 class UserCreate(BaseModel):
     """用户创建请求"""
-    username: str
-    password: str
+    username: str = Field(..., min_length=2, max_length=64)
+    password: str = Field(..., min_length=6, max_length=128)
     email: Optional[str] = None
     nickname: Optional[str] = None
 
@@ -64,6 +73,7 @@ class UserDatabase:
 
     def __init__(self, db_path: str = "./data/users.json"):
         self.db_path = db_path
+        self._lock = threading.Lock()
         self.users = self._load_users()
 
     def _load_users(self) -> Dict[str, Any]:
@@ -75,11 +85,21 @@ class UserDatabase:
         return {}
 
     def _save_users(self):
-        """保存用户数据"""
+        """原子保存用户数据（线程锁 + 独立临时文件替换）"""
         import json
-        os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
-        with open(self.db_path, 'w', encoding='utf-8') as f:
-            json.dump(self.users, f, ensure_ascii=False, indent=2)
+        with self._lock:
+            os.makedirs(os.path.dirname(self.db_path) or ".", exist_ok=True)
+            tmp_path = f"{self.db_path}.{uuid.uuid4().hex}.tmp"
+            try:
+                with open(tmp_path, 'w', encoding='utf-8') as f:
+                    json.dump(self.users, f, ensure_ascii=False, indent=2)
+                os.replace(tmp_path, self.db_path)
+            finally:
+                if os.path.exists(tmp_path):
+                    try:
+                        os.remove(tmp_path)
+                    except OSError:
+                        pass
 
     def get_user(self, username: str) -> Optional[Dict[str, Any]]:
         """获取用户"""
@@ -132,10 +152,11 @@ def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta]
     """创建访问令牌"""
     to_encode = data.copy()
 
+    now = datetime.now(timezone.utc)
     if expires_delta:
-        expire = datetime.utcnow() + expires_delta
+        expire = now + expires_delta
     else:
-        expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        expire = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
 
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
