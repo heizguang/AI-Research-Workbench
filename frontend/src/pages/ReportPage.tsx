@@ -113,15 +113,50 @@ const ReportPage: React.FC = () => {
     await executeGenerate(requestData);
   };
 
-  // SSE 控制器（用于中断）
+  // SSE 控制器（用于中断与卸载清理）
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   // 统一执行生成逻辑（通过 Agent Loop 接口）
   const executeGenerate = async (requestData: any) => {
+    // 启动新任务前先中止可能仍在进行的旧流
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+
     setLoading(true);
     setReport(null);
     const reportContentRef = { current: '' as string };
     const reportSavedRef = { current: false };
+    const terminalHandledRef = { current: false };
+    const reportMode: ReportMode = requestData.file_path ? 'document' : 'ai';
+
+    const persistReport = (topic: string, content: string) => {
+      if (reportSavedRef.current || !content) return;
+      reportSavedRef.current = true;
+      reportAPI
+        .save(topic, content, 'markdown', reportMode)
+        .then((res) => {
+          if (res.success) {
+            if (res.data?.report_id) {
+              setReport((prev) => (prev ? { ...prev, id: res.data?.report_id } : prev));
+            }
+            window.dispatchEvent(new CustomEvent('report-saved'));
+          } else {
+            reportSavedRef.current = false;
+            message.error('报告保存失败');
+          }
+        })
+        .catch((err: any) => {
+          reportSavedRef.current = false;
+          console.error('保存报告失败:', err);
+          message.error('报告保存失败');
+        });
+    };
 
     if (requestData.date_range && requestData.date_range.length === 2) {
       requestData.date_range = {
@@ -190,15 +225,15 @@ const ReportPage: React.FC = () => {
                 if (event.tool_output) {
                   setProgressStatus('报告已生成，正在保存...');
                   reportContentRef.current = event.tool_output;
-                  reportSavedRef.current = true;
                   setReport({
                     topic: requestData.topic,
                     content: event.tool_output,
-                    mode: 'ai' as ReportMode,
+                    mode: reportMode,
                     format: 'markdown',
                     sections: [],
                     created_at: new Date().toISOString(),
                   });
+                  persistReport(requestData.topic, event.tool_output);
                 } else {
                   setProgressStatus('正在生成报告...');
                 }
@@ -233,19 +268,12 @@ const ReportPage: React.FC = () => {
                 setReport({
                   topic: requestData.topic,
                   content: reportContent,
-                  mode: 'ai' as ReportMode,
+                  mode: reportMode,
                   format: 'markdown',
                   sections: [],
                   created_at: new Date().toISOString(),
                 });
-                reportSavedRef.current = true;
-                reportAPI.save(requestData.topic, reportContent, 'markdown', 'ai')
-                  .then((res) => {
-                    if (res.success) {
-                      window.dispatchEvent(new CustomEvent('report-saved'));
-                    }
-                  })
-                  .catch((err: any) => console.error('保存报告失败:', err));
+                persistReport(requestData.topic, reportContent);
               } else {
                 // 报告生成开始
                 setProgressStatus('正在生成报告...');
@@ -280,40 +308,32 @@ const ReportPage: React.FC = () => {
               setProgressStatus(`${toolName} 执行完成，继续处理...`);
             }
           } else if (event.type === 'done') {
+            terminalHandledRef.current = true;
             // 任务完成 — 优先用 ref（write_file/generate_report 已捕获），兜底用 result
             const content = reportContentRef.current || event.result || '';
             if (content) {
-              setReport({
+              setReport((prev) => ({
+                id: prev?.id,
                 topic: requestData.topic,
                 content,
-                mode: 'ai' as ReportMode,
+                mode: reportMode,
                 format: 'markdown',
                 sections: [],
-                created_at: new Date().toISOString(),
-              });
-              // 如果 generate_report handler 已保存过，跳过重复保存
-              if (!reportSavedRef.current) {
-                reportAPI.save(requestData.topic, content, 'markdown', 'ai')
-                  .then((res) => {
-                    if (res.success) {
-                      window.dispatchEvent(new CustomEvent('report-saved'));
-                    } else {
-                      message.error('报告保存失败');
-                    }
-                  })
-                  .catch((err: any) => {
-                    console.error('保存报告失败:', err);
-                    message.error('报告保存失败');
-                  });
-              }
+                created_at: prev?.created_at || new Date().toISOString(),
+              }));
+              persistReport(requestData.topic, content);
             }
-            // 达到最大轮次时提示用户
             if (event.status === 'max_loops_reached') {
               message.warning('已达到处理轮次上限，返回当前结果');
+            } else if (event.status === 'interrupted') {
+              message.info('已停止报告生成');
+            } else if (content) {
+              message.success('报告生成完成！');
             }
             setLoading(false);
             setProgressStatus('');
           } else if (event.type === 'error') {
+            terminalHandledRef.current = true;
             setLoading(false);
             setProgressStatus('');
             message.error(event.content || '报告生成失败');
@@ -321,16 +341,16 @@ const ReportPage: React.FC = () => {
         },
         // onDone
         () => {
-          setLoading((prev) => {
-            if (prev) {
-              setProgressStatus('');
-              message.success('报告生成完成！');
-            }
-            return false;
-          });
+          setLoading(false);
+          setProgressStatus('');
+          if (!terminalHandledRef.current && reportContentRef.current) {
+            persistReport(requestData.topic, reportContentRef.current);
+            message.success('报告生成完成！');
+          }
         },
         // onError
         (error: string) => {
+          terminalHandledRef.current = true;
           setLoading(false);
           setProgressStatus('');
           message.error(error || '流式连接出错');
