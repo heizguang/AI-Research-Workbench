@@ -21,7 +21,7 @@ import {
 import { agentLoopAPI, historyAPI } from '../services/api';
 import { QAHistoryItem, ConversationMessage } from '../types';
 import { useLocation } from 'react-router-dom';
-import { stripMarkdown, generateUUID, hashString } from '../utils';
+import { generateUUID, hashString } from '../utils';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useResponsive } from '../hooks/useResponsive';
@@ -41,13 +41,21 @@ const QAPage: React.FC = () => {
   const [showReportPreview, setShowReportPreview] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [toolStatus, setToolStatus] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fullAnswerRef = useRef('');
+  const streamAbortRef = useRef<AbortController | null>(null);
 
-  // 接收从历史页面传递过来的报告内容
+  useEffect(() => {
+    return () => {
+      streamAbortRef.current?.abort();
+    };
+  }, []);
+
+  // 接收从报告页或历史页面传递过来的报告内容（保留原始 Markdown 格式）
   useEffect(() => {
     if (location.state?.reportContent) {
-      setReportContent(stripMarkdown(location.state.reportContent));
+      setReportContent(location.state.reportContent);
       message.success(`已导入报告: ${location.state.reportTopic || '未命名'}`);
     }
   }, [location.state]);
@@ -77,87 +85,11 @@ const QAPage: React.FC = () => {
     }
   };
 
-  const upsertHistoryPreview = ({
-    sessionId,
-    question,
-    answer,
-    reportContent: nextReportContent,
-  }: {
-    sessionId: string;
-    question: string;
-    answer?: string;
-    reportContent: string;
-  }) => {
-    setHistory((prev) => {
-      const next = [...prev];
-      const existingIndex = next.findIndex(
-        (item) => (item.session_id || item.id) === sessionId,
-      );
-      const timestamp = new Date().toISOString();
-
-      if (existingIndex >= 0) {
-        const existing = next[existingIndex];
-        const messages = [...(existing.messages || [])];
-        const lastMessage = messages[messages.length - 1];
-
-        if (question) {
-          const hasSamePendingQuestion =
-            lastMessage?.role === 'user' && lastMessage.content === question;
-          const hasCompletedSameTurn =
-            messages.length >= 2 &&
-            messages[messages.length - 2]?.role === 'user' &&
-            messages[messages.length - 2]?.content === question &&
-            messages[messages.length - 1]?.role === 'assistant';
-
-          if (!hasSamePendingQuestion && !hasCompletedSameTurn) {
-            messages.push({ role: 'user', content: question });
-          }
-        }
-
-        if (answer) {
-          const latestAssistant = messages[messages.length - 1];
-          const hasSameAnswer =
-            latestAssistant?.role === 'assistant' &&
-            latestAssistant.content === answer;
-
-          if (!hasSameAnswer) {
-            messages.push({ role: 'assistant', content: answer });
-          }
-        }
-
-        const updatedItem: QAHistoryItem = {
-          ...existing,
-          session_id: existing.session_id || sessionId,
-          report_content: existing.report_content || nextReportContent,
-          messages,
-          timestamp,
-        };
-
-        next.splice(existingIndex, 1);
-        return [updatedItem, ...next].slice(0, 50);
-      }
-
-      const messages: Array<{ role: string; content: string }> = [];
-      if (question) {
-        messages.push({ role: 'user', content: question });
-      }
-      if (answer) {
-        messages.push({ role: 'assistant', content: answer });
-      }
-
-      const newItem: QAHistoryItem = {
-        id: sessionId,
-        session_id: sessionId,
-        report_content: nextReportContent,
-        messages,
-        timestamp,
-      };
-
-      return [newItem, ...next].slice(0, 50);
-    });
-  };
-
   const handleNewChat = () => {
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    setLoading(false);
+    setToolStatus('');
     setMessages([]);
     setQuestion('');
     setCurrentSessionId('');
@@ -174,11 +106,17 @@ const QAPage: React.FC = () => {
       return;
     }
 
-    // 添加用户消息
+    // 中止可能残留的旧流，防止跨对话串流
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+
+    // 统一计算单一确定性 sessionId，避免首轮与后续轮次分裂成两条记录
     const currentQuestion = question.trim();
-    const sessionId = currentSessionId || generateUUID();
-    if (!currentSessionId) {
-      setCurrentSessionId(sessionId);
+    const trimmedReport = reportContent.trim();
+    const resolvedSessionId =
+      currentSessionId || (trimmedReport ? await hashString(trimmedReport) : generateUUID());
+    if (resolvedSessionId !== currentSessionId) {
+      setCurrentSessionId(resolvedSessionId);
     }
 
     const userMessage: ConversationMessage = {
@@ -187,25 +125,11 @@ const QAPage: React.FC = () => {
       timestamp: new Date().toISOString(),
       metadata: {},
     };
+    const priorMessages = messages;
     setMessages((prev) => [...prev, userMessage]);
     setQuestion('');
     setLoading(true);
-
-    // 提问时立即创建后端历史记录
-    try {
-      let sessionId = currentSessionId;
-      if (!sessionId && reportContent) {
-        sessionId = await hashString(reportContent);
-      }
-      await historyAPI.saveQAHistory({
-        question: currentQuestion,
-        answer: '',
-        report_content: reportContent,
-        session_id: sessionId,
-      });
-    } catch (e) {
-      console.error('创建问答历史失败:', e);
-    }
+    setToolStatus('');
 
     // 流式输出：先添加空的 AI 消息，然后逐块追加
     const aiMessage: ConversationMessage = {
@@ -220,21 +144,21 @@ const QAPage: React.FC = () => {
     fullAnswerRef.current = '';
 
     // 构建 agent loop 目标
-    const contextPart = reportContent.trim()
-      ? `\n\n参考报告内容：\n${reportContent}`
+    const contextPart = trimmedReport
+      ? `\n\n参考报告内容：\n${trimmedReport}`
       : '';
-    const historyPart = messages.length > 0
-      ? `\n\n对话历史：\n${messages.slice(-6).map(m => `${m.role === 'user' ? '用户' : '助手'}：${m.content}`).join('\n')}`
+    const historyPart = priorMessages.length > 0
+      ? `\n\n对话历史：\n${priorMessages.slice(-6).map((m) => `${m.role === 'user' ? '用户' : '助手'}：${m.content}`).join('\n')}`
       : '';
-    const goal = `${question}${contextPart}${historyPart}`;
+    const goal = `${currentQuestion}${contextPart}${historyPart}`;
 
     try {
       const response = await agentLoopAPI.run({
         goal,
-        tool_group: 'full',
+        tool_group: 'qa',
         model: 'smart',
         max_loops: 10,
-      }) as any;
+      });
 
       if (!response.task_id) {
         setLoading(false);
@@ -244,13 +168,29 @@ const QAPage: React.FC = () => {
       }
 
       const taskId = response.task_id;
+      let savedInStream = false;
 
-      agentLoopAPI.stream(
+      const persistQA = async (answerText: string) => {
+        if (savedInStream || !answerText.trim()) return;
+        savedInStream = true;
+        try {
+          await historyAPI.saveQAHistory({
+            question: currentQuestion,
+            answer: answerText,
+            report_content: reportContent,
+            session_id: resolvedSessionId,
+          });
+        } catch (e) {
+          console.error('保存问答历史失败:', e);
+        }
+      };
+
+      const controller = agentLoopAPI.stream(
         taskId,
         // onStep
-        (event: any) => {
+        (event) => {
           if (event.type === 'think_chunk' && event.content) {
-            // 流式文字 → 逐块追加
+            setToolStatus('');
             fullAnswer += event.content;
             fullAnswerRef.current = fullAnswer;
             setMessages((prev) => {
@@ -261,20 +201,15 @@ const QAPage: React.FC = () => {
               }
               return updated;
             });
-          } else if (event.type === 'tool_call' && event.tool === 'web_search') {
-            // 搜索中 → 显示状态
-            fullAnswer = '正在搜索相关信息...\n\n';
-            fullAnswerRef.current = fullAnswer;
-            setMessages((prev) => {
-              const updated = [...prev];
-              const lastMsg = updated[updated.length - 1];
-              if (lastMsg && lastMsg.role === 'assistant') {
-                updated[updated.length - 1] = { ...lastMsg, content: fullAnswer };
-              }
-              return updated;
-            });
+          } else if (event.type === 'tool_call') {
+            // 工具调用状态独立展示，不覆盖或污染 fullAnswer 正文
+            if (event.tool === 'web_search') {
+              setToolStatus(event.tool_output ? '搜索完成，正在整理回答...' : '正在搜索相关信息...');
+            } else if (event.tool) {
+              setToolStatus(event.tool_output ? `${event.tool} 执行完成` : `正在调用 ${event.tool}...`);
+            }
           } else if (event.type === 'done' && event.result) {
-            // 最终结果（agent loop 的 done 事件）
+            setToolStatus('');
             fullAnswer = event.result;
             fullAnswerRef.current = fullAnswer;
             setMessages((prev) => {
@@ -286,7 +221,9 @@ const QAPage: React.FC = () => {
               return updated;
             });
             setLoading(false);
+            persistQA(fullAnswer);
           } else if (event.type === 'error') {
+            setToolStatus('');
             message.error(event.content || '问答失败');
             setLoading(false);
             setMessages((prev) => prev.slice(0, -1));
@@ -294,44 +231,33 @@ const QAPage: React.FC = () => {
         },
         // onDone
         async () => {
-          // 保存问答历史到后端（同一报告的多次问答合并为一条记录）
+          setToolStatus('');
           const answer = fullAnswerRef.current || fullAnswer;
-          if (answer.trim()) {
-            try {
-              // 优先使用已有 session_id（从历史加载时带过来），否则用报告哈希
-              let sessionId = currentSessionId;
-              if (!sessionId && reportContent) {
-                sessionId = await hashString(reportContent);
-              }
-              await historyAPI.saveQAHistory({
-                question,
-                answer,
-                report_content: reportContent,
-                session_id: sessionId,
-              });
-            } catch (e) {
-              console.error('保存问答历史失败:', e);
-            }
-          }
+          await persistQA(answer);
           setLoading(false);
           loadHistory();
         },
         // onError
         (error: string) => {
+          setToolStatus('');
           message.error(error);
           setLoading(false);
           setMessages((prev) => prev.slice(0, -1));
         },
       );
+
+      streamAbortRef.current = controller;
     } catch (err: any) {
+      setToolStatus('');
       message.error(err.message || '问答失败');
       setLoading(false);
       setMessages((prev) => prev.slice(0, -1));
     }
   };
 
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // 兼容中文输入法（IME 组词期间按 Enter 不触发发送）
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleAsk();
     }
@@ -348,6 +274,10 @@ const QAPage: React.FC = () => {
   };
 
   const loadFromHistory = (item: QAHistoryItem) => {
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    setLoading(false);
+    setToolStatus('');
     const normalized = normalizeHistoryItem(item);
     // 恢复报告内容和会话ID
     if (normalized.report_content) {
@@ -534,13 +464,19 @@ const QAPage: React.FC = () => {
               <div ref={messagesEndRef} />
             </div>
 
+            {toolStatus && (
+              <div style={{ marginBottom: 8 }}>
+                <Tag color="processing">{toolStatus}</Tag>
+              </div>
+            )}
+
             <div className="chat-input">
               <TextArea
                 rows={2}
                 placeholder="请输入问题... (Enter发送，Shift+Enter换行)"
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
-                onKeyPress={handleKeyPress}
+                onKeyDown={handleKeyDown}
                 disabled={loading}
               />
               <Button
