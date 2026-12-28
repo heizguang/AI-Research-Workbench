@@ -3,10 +3,12 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
 import re
+import sys
 from collections import Counter
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
@@ -187,11 +189,12 @@ class SearchAgent(Agent):
                     days = max((datetime.now() - start_dt).days, 1)
                 except ValueError:
                     pass
-            response = client.search(
+            response = await asyncio.to_thread(
+                client.search,
                 query=query,
                 max_results=max_results,
                 search_depth="advanced",
-                days=days
+                days=days,
             )
 
             results = []
@@ -227,19 +230,20 @@ class SearchAgent(Agent):
                 logger.warning(f"[搜索] last30days 脚本不存在，所有搜索引擎均无结果")
                 return []
 
-            cmd = ["python3", script_path, query, "--json", "--max-results", str(max_results)]
+            cmd = [sys.executable, script_path, query, "--json", "--max-results", str(max_results)]
             # 添加时间范围参数
             if start_date:
                 cmd.extend(["--since", start_date])
             if end_date:
                 cmd.extend(["--until", end_date])
 
-            result = subprocess.run(
+            result = await asyncio.to_thread(
+                subprocess.run,
                 cmd,
                 capture_output=True,
                 text=True,
                 timeout=60,
-                cwd=os.path.dirname(script_path)
+                cwd=os.path.dirname(script_path),
             )
 
             if result.returncode != 0:

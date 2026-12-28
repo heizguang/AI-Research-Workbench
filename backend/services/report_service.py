@@ -3,6 +3,7 @@
 处理报告的导出和格式转换
 """
 
+import asyncio
 import os
 from typing import Optional
 from datetime import datetime
@@ -17,6 +18,9 @@ from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from utils.path_security import safe_resolve_under, sanitize_filename
+
+
+_CACHED_PDF_FONT_NAME: Optional[str] = None
 
 
 class ReportService:
@@ -177,7 +181,7 @@ class ReportService:
                 p = doc.add_paragraph()
                 add_formatted_text(p, line)
 
-        doc.save(file_path)
+        await asyncio.to_thread(doc.save, file_path)
         return file_path
 
     async def _export_pdf(self, content: str, filename: str) -> str:
@@ -188,64 +192,59 @@ class ReportService:
         safe_name = sanitize_filename(filename)
         file_path = str(safe_resolve_under(self.export_dir, f"{safe_name}.pdf"))
 
-        # 注册中文字体（宋体优先）
-        font_name = 'Helvetica'
-        try:
-            import glob as _glob
+        # 注册中文字体（进程级缓存，避免每次导出递归扫描字体目录）
+        global _CACHED_PDF_FONT_NAME
+        if _CACHED_PDF_FONT_NAME is not None:
+            font_name = _CACHED_PDF_FONT_NAME
+        else:
+            font_name = 'Helvetica'
+            try:
+                import glob as _glob
 
-            # 字体路径列表（按优先级排序：宋体 → 黑体 → 微软雅黑 → 其他）
-            font_paths = [
-                # 项目内置字体（最高优先级）
-                os.path.join(os.path.dirname(__file__), "..", "fonts", "simsun.ttc"),
-                # Windows 宋体
-                "C:/Windows/Fonts/simsun.ttc",
-                "C:/Windows/Fonts/simsun.ttc",
-                # Windows 黑体/微软雅黑
-                "C:/Windows/Fonts/simhei.ttf",
-                "C:/Windows/Fonts/msyh.ttc",
-                "C:/Windows/Fonts/msyhbd.ttc",
-                # Linux 宋体（手动安装路径）
-                "/usr/share/fonts/truetype/simsun.ttc",
-                "/usr/share/fonts/simsun.ttc",
-                "/usr/local/share/fonts/simsun.ttc",
-                # Linux 其他中文字体
-                "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
-                "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-                "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-                "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-                "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
-                "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-                "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
-            ]
+                font_paths = [
+                    os.path.join(os.path.dirname(__file__), "..", "fonts", "simsun.ttc"),
+                    "C:/Windows/Fonts/simsun.ttc",
+                    "C:/Windows/Fonts/simhei.ttf",
+                    "C:/Windows/Fonts/msyh.ttc",
+                    "C:/Windows/Fonts/msyhbd.ttc",
+                    "/usr/share/fonts/truetype/simsun.ttc",
+                    "/usr/share/fonts/simsun.ttc",
+                    "/usr/local/share/fonts/simsun.ttc",
+                    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+                    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+                    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+                    "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+                    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+                    "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+                ]
 
-            # 动态搜索：扫描常见字体目录下所有 CJK/Noto/WQY 字体
-            search_dirs = [
-                "/usr/share/fonts/**/*CJK*",
-                "/usr/share/fonts/**/*cjk*",
-                "/usr/share/fonts/**/*wqy*",
-                "/usr/share/fonts/**/*Noto*Sans*",
-                "/usr/share/fonts/**/*noto*",
-            ]
-            for pattern in search_dirs:
-                font_paths.extend(_glob.glob(pattern, recursive=True))
+                if not any(os.path.exists(p) for p in font_paths):
+                    for pattern in (
+                        "/usr/share/fonts/**/*CJK*",
+                        "/usr/share/fonts/**/*cjk*",
+                        "/usr/share/fonts/**/*wqy*",
+                        "/usr/share/fonts/**/*Noto*Sans*",
+                    ):
+                        font_paths.extend(_glob.glob(pattern, recursive=True))
 
-            for font_path in font_paths:
-                if not os.path.exists(font_path):
-                    continue
-                try:
-                    pdfmetrics.registerFont(TTFont('Chinese', font_path))
-                    font_name = 'Chinese'
-                    break
-                except Exception:
-                    # .ttc 文件可能需要 subfont index，尝试 index=0
+                for font_path in font_paths:
+                    if not os.path.exists(font_path):
+                        continue
                     try:
-                        pdfmetrics.registerFont(TTFont('Chinese', font_path, subfontIndex=0))
+                        pdfmetrics.registerFont(TTFont('Chinese', font_path))
                         font_name = 'Chinese'
                         break
                     except Exception:
-                        continue
-        except Exception:
-            pass
+                        try:
+                            pdfmetrics.registerFont(TTFont('Chinese', font_path, subfontIndex=0))
+                            font_name = 'Chinese'
+                            break
+                        except Exception:
+                            continue
+            except Exception:
+                pass
+            _CACHED_PDF_FONT_NAME = font_name
 
         # 创建PDF文档
         doc = SimpleDocTemplate(
@@ -288,26 +287,11 @@ class ReportService:
         )
 
         def sanitize_for_pdf(text: str) -> str:
-            """清理Markdown文本，转为PDF安全的XML格式"""
-            # 1. 处理Markdown链接 [text](url) -> 显示实际URL
-            text = re.sub(r'\[([^\]]+)\]\(([^\)]+)\)', r'\2', text)
-            # 2. 处理粗体 **text** -> <b>text</b>
-            text = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
-            # 3. 处理斜体 *text* -> <i>text</i>（避免匹配已处理的<b>标签）
-            text = re.sub(r'(?<!<b>)\*([^*]+?)\*(?!</b>)', r'<i>\1</i>', text)
-            # 4. 转义XML特殊字符（但保留已插入的<b><i>标签）
-            # 先保护标签
-            placeholders = {}
-            def protect_tag(m):
-                key = f"__TAG{len(placeholders)}__"
-                placeholders[key] = m.group(0)
-                return key
-            text = re.sub(r'</?[bi]>', protect_tag, text)
-            # 转义
+            """先转义 XML 特殊字符，再注入受控 <b>/<i> 标签，杜绝未闭合标签导致 ReportLab 崩溃"""
+            text = re.sub(r'\[([^\]]+)\]\(([^\)]+)\)', r'\1 (\2)', text)
             text = xml_escape(text)
-            # 恢复标签
-            for key, val in placeholders.items():
-                text = text.replace(key, val)
+            text = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
+            text = re.sub(r'(?<!\*)\*([^*]+?)\*(?!\*)', r'<i>\1</i>', text)
             return text
 
         # 解析内容并创建PDF元素
@@ -334,8 +318,8 @@ class ReportService:
             else:
                 story.append(Spacer(1, 12))
 
-        # 生成PDF
-        doc.build(story)
+        # 生成PDF（放到线程中避免阻塞事件循环）
+        await asyncio.to_thread(doc.build, story)
 
         return file_path
 

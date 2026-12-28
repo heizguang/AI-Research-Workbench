@@ -3,14 +3,20 @@
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
+import tempfile
+import threading
 from typing import Optional, List, Dict, Any
 
 from .base import Agent, Task
 
 logger = logging.getLogger(__name__)
+
+_SHARED_OCR_MODEL = None
+_OCR_MODEL_LOCK = threading.Lock()
 
 
 class DocumentAgent(Agent):
@@ -47,28 +53,33 @@ class DocumentAgent(Agent):
         return ext in self.IMAGE_EXTENSIONS
 
     def _get_ocr_model(self):
-        """延迟加载 OCR 模型（RapidOCR + PP-OCRv6 ONNX）"""
-        if self._ocr_model is None:
-            try:
-                from rapidocr_onnxruntime import RapidOCR
-                model_dir = os.path.join(os.path.dirname(__file__), "../models/PP-OCRv6")
-                det_path = os.path.join(model_dir, "det_model/det.onnx")
-                rec_path = os.path.join(model_dir, "rec.onnx")
-                keys_path = os.path.join(model_dir, "ppocr_keys_v1.txt")
-                logger.info(f"[DocumentAgent] 正在加载 RapidOCR + PP-OCRv6 模型")
-                self._ocr_model = RapidOCR(
-                    det_model_path=det_path,
-                    rec_model_path=rec_path,
-                    rec_keys_path=keys_path,
-                )
-                logger.info("[DocumentAgent] RapidOCR + PP-OCRv6 模型加载成功")
-            except Exception as e:
-                logger.error(f"[DocumentAgent] OCR 模型加载失败: {e}")
-                raise RuntimeError(f"OCR 模型加载失败: {e}") from e
+        """延迟加载并进程级单例缓存 OCR 模型（RapidOCR + PP-OCRv6 ONNX）"""
+        global _SHARED_OCR_MODEL
+        if self._ocr_model is not None:
+            return self._ocr_model
+        with _OCR_MODEL_LOCK:
+            if _SHARED_OCR_MODEL is None:
+                try:
+                    from rapidocr_onnxruntime import RapidOCR
+                    model_dir = os.path.join(os.path.dirname(__file__), "../models/PP-OCRv6")
+                    det_path = os.path.join(model_dir, "det_model/det.onnx")
+                    rec_path = os.path.join(model_dir, "rec.onnx")
+                    keys_path = os.path.join(model_dir, "ppocr_keys_v1.txt")
+                    logger.info("[DocumentAgent] 正在加载 RapidOCR + PP-OCRv6 模型（进程级缓存）")
+                    _SHARED_OCR_MODEL = RapidOCR(
+                        det_model_path=det_path,
+                        rec_model_path=rec_path,
+                        rec_keys_path=keys_path,
+                    )
+                    logger.info("[DocumentAgent] RapidOCR + PP-OCRv6 模型加载成功")
+                except Exception as e:
+                    logger.error(f"[DocumentAgent] OCR 模型加载失败: {e}")
+                    raise RuntimeError(f"OCR 模型加载失败: {e}") from e
+            self._ocr_model = _SHARED_OCR_MODEL
         return self._ocr_model
 
     async def _ocr_image(self, file_path: str) -> str:
-        """使用 RapidOCR 识别图片中的文字"""
+        """使用 RapidOCR 在工作线程中识别图片中的文字（不阻塞事件循环）"""
         logger.info(f"[DocumentAgent] 开始 OCR 识别 | 文件: {file_path}")
 
         if not os.path.exists(file_path):
@@ -78,11 +89,11 @@ class DocumentAgent(Agent):
         file_size = os.path.getsize(file_path)
         logger.info(f"[DocumentAgent] 图片大小: {file_size / 1024:.1f} KB")
 
-        ocr = self._get_ocr_model()
+        ocr = await asyncio.to_thread(self._get_ocr_model)
 
         import time as _time
         t0 = _time.time()
-        result, elapse = ocr(file_path)
+        result, _elapse = await asyncio.to_thread(ocr, file_path)
         elapsed = _time.time() - t0
 
         # RapidOCR 返回 [(bbox, text, score), ...] 或 None
@@ -115,22 +126,18 @@ class DocumentAgent(Agent):
         logger.info(f"[DocumentAgent] PDF 共 {total_pages} 页，逐页转图片中...")
 
         all_texts = []
-        for page_idx in range(total_pages):
-            page = doc[page_idx]
-            pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))
-            img_path = os.path.join(os.path.dirname(file_path), f"_pdf_ocr_page_{page_idx}.png")
-            pix.save(img_path)
+        with tempfile.TemporaryDirectory(prefix="pdf_ocr_") as tmpdir:
+            for page_idx in range(total_pages):
+                page = doc[page_idx]
+                img_path = os.path.join(tmpdir, f"page_{page_idx}.png")
+                await asyncio.to_thread(lambda p=page, out=img_path: p.get_pixmap(matrix=fitz.Matrix(2, 2)).save(out))
 
-            try:
                 page_text = await self._ocr_image(img_path)
                 if page_text.strip():
                     all_texts.append(f"--- 第 {page_idx + 1} 页 ---\n{page_text}")
                     logger.info(f"[DocumentAgent] 第 {page_idx + 1}/{total_pages} 页 OCR 完成 | {len(page_text)} 字符")
                 else:
                     logger.info(f"[DocumentAgent] 第 {page_idx + 1} 页无文字")
-            finally:
-                if os.path.exists(img_path):
-                    os.remove(img_path)
 
         doc.close()
         full_text = "\n\n".join(all_texts)
@@ -150,65 +157,50 @@ class DocumentAgent(Agent):
         total_pages = len(doc)
         all_parts = []
 
-        for page_idx in range(total_pages):
-            page = doc[page_idx]
-            page_parts = []
+        with tempfile.TemporaryDirectory(prefix="pdf_mixed_") as tmpdir:
+            for page_idx in range(total_pages):
+                page = doc[page_idx]
+                page_parts = []
 
-            # 1. 提取文字层
-            text = page.get_text().strip()
-            if text:
-                page_parts.append(text)
-                logger.info(f"[DocumentAgent] 第 {page_idx + 1} 页文字层: {len(text)} 字符")
+                # 1. 提取文字层
+                text = (await asyncio.to_thread(page.get_text)).strip()
+                if text:
+                    page_parts.append(text)
+                    logger.info(f"[DocumentAgent] 第 {page_idx + 1} 页文字层: {len(text)} 字符")
 
-            # 2. 提取嵌入图片并 OCR
-            images = page.get_images(full=True)
-            if images:
-                logger.info(f"[DocumentAgent] 第 {page_idx + 1} 页发现 {len(images)} 张图片，正在 OCR...")
-                for img_idx, img_info in enumerate(images):
-                    xref = img_info[0]
-                    try:
-                        base_image = doc.extract_image(xref)
-                        img_bytes = base_image["image"]
-                        img_ext = base_image.get("ext", "png")
-                        img_path = os.path.join(
-                            os.path.dirname(file_path),
-                            f"_pdf_img_p{page_idx}_{img_idx}.{img_ext}"
-                        )
-                        with open(img_path, "wb") as f:
-                            f.write(img_bytes)
-
-                        # 跳过过小的图片（图标、装饰等）
-                        img_size = os.path.getsize(img_path)
-                        if img_size < 5000:
-                            os.remove(img_path)
-                            continue
-
+                # 2. 提取嵌入图片并 OCR
+                images = page.get_images(full=True)
+                if images:
+                    logger.info(f"[DocumentAgent] 第 {page_idx + 1} 页发现 {len(images)} 张图片，正在 OCR...")
+                    for img_idx, img_info in enumerate(images):
+                        xref = img_info[0]
                         try:
+                            base_image = await asyncio.to_thread(doc.extract_image, xref)
+                            img_bytes = base_image["image"]
+                            if len(img_bytes) < 5000:
+                                continue
+                            img_ext = base_image.get("ext", "png")
+                            img_path = os.path.join(tmpdir, f"p{page_idx}_img{img_idx}.{img_ext}")
+                            with open(img_path, "wb") as f:
+                                f.write(img_bytes)
+
                             ocr_text = await self._ocr_image(img_path)
                             if ocr_text.strip():
                                 page_parts.append(f"[图片 {img_idx + 1} OCR]:\n{ocr_text}")
                                 logger.info(f"[DocumentAgent] 第 {page_idx + 1} 页图片 {img_idx + 1} OCR: {len(ocr_text)} 字符")
-                        finally:
-                            if os.path.exists(img_path):
-                                os.remove(img_path)
-                    except Exception as e:
-                        logger.warning(f"[DocumentAgent] 第 {page_idx + 1} 页图片 {img_idx + 1} 提取失败: {e}")
+                        except Exception as e:
+                            logger.warning(f"[DocumentAgent] 第 {page_idx + 1} 页图片 {img_idx + 1} 提取失败: {e}")
 
-            # 3. 如果文字层为空且无图片 OCR 结果，整页转图片 OCR
-            if not page_parts:
-                pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))
-                img_path = os.path.join(os.path.dirname(file_path), f"_pdf_fallback_p{page_idx}.png")
-                pix.save(img_path)
-                try:
+                # 3. 如果文字层为空且无图片 OCR 结果，整页转图片 OCR
+                if not page_parts:
+                    img_path = os.path.join(tmpdir, f"p{page_idx}_fallback.png")
+                    await asyncio.to_thread(lambda p=page, out=img_path: p.get_pixmap(matrix=fitz.Matrix(2, 2)).save(out))
                     ocr_text = await self._ocr_image(img_path)
                     if ocr_text.strip():
                         page_parts.append(ocr_text)
-                finally:
-                    if os.path.exists(img_path):
-                        os.remove(img_path)
 
-            if page_parts:
-                all_parts.append(f"--- 第 {page_idx + 1} 页 ---\n" + "\n\n".join(page_parts))
+                if page_parts:
+                    all_parts.append(f"--- 第 {page_idx + 1} 页 ---\n" + "\n\n".join(page_parts))
 
         doc.close()
         full_text = "\n\n".join(all_parts)
@@ -225,15 +217,17 @@ class DocumentAgent(Agent):
         logger.info(f"[DocumentAgent] Word 混合模式（文字+图片）| 文件: {file_path}")
         t0 = _time.time()
 
-        doc = Document(file_path)
+        doc = await asyncio.to_thread(Document, file_path)
         text_parts = []
 
-        # 1. 提取段落
+        # 1. 提取段落（安全解析 Heading 级别，避免 Heading Char 等崩溃）
         for para in doc.paragraphs:
             if para.text.strip():
-                if para.style.name.startswith('Heading'):
-                    level = para.style.name.replace('Heading', '')
-                    text_parts.append(f"{'#' * int(level)} {para.text}")
+                style_name = getattr(para.style, "name", "") or ""
+                if style_name.startswith("Heading"):
+                    m = re.search(r"\d+", style_name)
+                    level = max(1, min(int(m.group(0)) if m else 1, 6))
+                    text_parts.append(f"{'#' * level} {para.text}")
                 else:
                     text_parts.append(para.text)
 
@@ -247,39 +241,30 @@ class DocumentAgent(Agent):
         text_content = "\n".join(text_parts)
         logger.info(f"[DocumentAgent] Word 文字提取: {len(text_content)} 字符")
 
-        # 3. 提取嵌入图片并 OCR
+        # 3. 提取嵌入图片并 OCR（隔离临时目录防并发碰撞）
         image_parts = []
         img_idx = 0
-        for rel in doc.part.rels.values():
-            if "image" in rel.reltype:
-                img_idx += 1
-                try:
-                    img_data = rel.target_part.blob
-                    img_ext = rel.target_part.content_type.split("/")[-1]
-                    if img_ext == "jpeg":
-                        img_ext = "jpg"
-                    img_path = os.path.join(
-                        os.path.dirname(file_path),
-                        f"_word_img_{img_idx}.{img_ext}"
-                    )
-                    with open(img_path, "wb") as f:
-                        f.write(img_data)
-
-                    # 跳过过小的图片
-                    if os.path.getsize(img_path) < 5000:
-                        os.remove(img_path)
-                        continue
-
+        with tempfile.TemporaryDirectory(prefix="word_ocr_") as tmpdir:
+            for rel in doc.part.rels.values():
+                if "image" in rel.reltype:
+                    img_idx += 1
                     try:
+                        img_data = rel.target_part.blob
+                        if len(img_data) < 5000:
+                            continue
+                        img_ext = rel.target_part.content_type.split("/")[-1]
+                        if img_ext == "jpeg":
+                            img_ext = "jpg"
+                        img_path = os.path.join(tmpdir, f"word_img_{img_idx}.{img_ext}")
+                        with open(img_path, "wb") as f:
+                            f.write(img_data)
+
                         ocr_text = await self._ocr_image(img_path)
                         if ocr_text.strip():
                             image_parts.append(f"[图片 {img_idx} OCR]:\n{ocr_text}")
                             logger.info(f"[DocumentAgent] Word 图片 {img_idx} OCR: {len(ocr_text)} 字符")
-                    finally:
-                        if os.path.exists(img_path):
-                            os.remove(img_path)
-                except Exception as e:
-                    logger.warning(f"[DocumentAgent] Word 图片 {img_idx} 提取失败: {e}")
+                    except Exception as e:
+                        logger.warning(f"[DocumentAgent] Word 图片 {img_idx} 提取失败: {e}")
 
         if image_parts:
             logger.info(f"[DocumentAgent] Word 共提取 {len(image_parts)} 张图片的 OCR 结果")

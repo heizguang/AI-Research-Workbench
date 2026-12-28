@@ -52,8 +52,12 @@ class ContextManager:
         self.messages.append(LLMMessage(role="system", content=system_prompt))
         self.messages.append(LLMMessage(role="user", content=goal))
 
+        initial_tokens = self._estimate_tokens(system_prompt) + self._estimate_tokens(goal)
+        self.token_budget["used"] = initial_tokens
+        self.token_budget["remaining"] = max(0, self.max_tokens - initial_tokens)
+
         logger.info(f"[Context] 初始化上下文 | 目标: {goal[:100]}...")
-        logger.info(f"[Context] 当前上下文: 2 条消息 | token: 估算中 / {self.max_tokens}")
+        logger.info(f"[Context] 当前上下文: 2 条消息 | token: {initial_tokens} / {self.max_tokens}")
 
     def add_assistant_message(self, content: str, tool_calls: Optional[List[Dict]] = None):
         """添加 assistant 消息"""
@@ -116,32 +120,48 @@ class ContextManager:
         return int(chinese_chars / 1.5 + other_chars / 4)
 
     async def compress_if_needed(self, llm: LLM):
-        """当上下文接近 token 上限时，触发摘要压缩"""
+        """当上下文接近 token 上限时，触发摘要压缩（保留 system + goal，绝不拆分 tool_calls/tool 对）"""
         if self.get_token_count() < self.summary_threshold:
             return
 
         logger.info(f"[Context] 触发摘要压缩 | 压缩前: {self.get_token_count()} token")
 
-        # 保留 system prompt + 最近 3 轮对话
-        preserved = self.messages[:1]  # system prompt
-        recent = self.messages[-6:]  # 最近 3 轮（每轮 assistant + tool）
-        to_compress = self.messages[1:-6]
+        if len(self.messages) <= 8:
+            logger.info("[Context] 消息数较少，跳过压缩")
+            return
+
+        # 始终保留 system prompt (0) 与原始用户目标 (1)
+        preserved = self.messages[:2]
+        # 从 len-6 附近寻找干净的切分边界：绝不能以 role="tool" 开头（否则拆散 assistant(tool_calls) 与其 tool 响应）
+        cut_idx = max(2, len(self.messages) - 6)
+        while cut_idx < len(self.messages) and self.messages[cut_idx].role == "tool":
+            cut_idx += 1
+        # 若向后走到末尾，尝试向前找最近的非 tool 消息
+        if cut_idx >= len(self.messages):
+            cut_idx = max(2, len(self.messages) - 6)
+            while cut_idx > 2 and self.messages[cut_idx].role == "tool":
+                cut_idx -= 1
+
+        to_compress = self.messages[2:cut_idx]
+        recent = self.messages[cut_idx:]
 
         if not to_compress:
-            logger.info(f"[Context] 无可压缩内容")
+            logger.info("[Context] 无可压缩内容")
             return
 
         # 生成摘要
         compress_prompt = "请将以下对话历史总结为一段简洁的摘要，保留关键发现和重要信息：\n\n"
         for msg in to_compress:
             if msg.content:
-                compress_prompt += f"[{msg.role}]: {msg.content}\n"
+                compress_prompt += f"[{msg.role}]: {msg.content[:2000]}\n"
 
         try:
             summary_msg = LLMMessage(role="user", content=compress_prompt)
             response = await llm.chat([summary_msg])
             self._summary = response.content
-            self.messages = preserved + [LLMMessage(role="system", content=f"历史摘要: {self._summary}")] + recent
+            # 使用 user 角色注入历史摘要，避免部分模型拒绝消息中间出现 system 角色
+            summary_inject = LLMMessage(role="user", content=f"[历史执行摘要]\n{self._summary}")
+            self.messages = preserved + [summary_inject] + recent
 
             # 重新计算 token_budget
             total = 0
@@ -149,7 +169,7 @@ class ContextManager:
                 if msg.content:
                     total += self._estimate_tokens(msg.content)
             self.token_budget["used"] = total
-            self.token_budget["remaining"] = self.max_tokens - total
+            self.token_budget["remaining"] = max(0, self.max_tokens - total)
 
             logger.info(f"[Context] 压缩后: {self.get_token_count()} token")
         except Exception as e:
@@ -210,6 +230,7 @@ class ContextManager:
                 })
 
         return {
+            "steps": steps,
             "messages": [m.dict() for m in self.messages],
             "tool_results": self.tool_results,
             "token_budget": self.token_budget,

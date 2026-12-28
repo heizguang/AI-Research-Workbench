@@ -16,6 +16,7 @@ import json
 from datetime import datetime
 import asyncio
 import logging
+import threading
 
 from models.schemas import (
     GenerateReportRequest, ModifyReportRequest, AskQuestionRequest,
@@ -59,8 +60,27 @@ def _get_ppt_dirs() -> list:
             dirs.append(resolved)
     return dirs
 
-# 任务存储（内存中）
+# 任务存储（内存中）与持久化锁
 tasks = {}
+_tasks_lock = threading.Lock()
+_qa_history_lock = threading.Lock()
+
+
+def _atomic_write_json(file_path: str, data, lock: threading.Lock):
+    """线程安全的原子 JSON 写入（UUID 独立临时文件 + os.replace）"""
+    with lock:
+        os.makedirs(os.path.dirname(file_path) or ".", exist_ok=True)
+        tmp_file = f"{file_path}.{uuid.uuid4().hex}.tmp"
+        try:
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            os.replace(tmp_file, file_path)
+        finally:
+            if os.path.exists(tmp_file):
+                try:
+                    os.remove(tmp_file)
+                except OSError:
+                    pass
 
 
 def load_tasks():
@@ -88,27 +108,13 @@ def load_tasks():
 
 
 def save_tasks():
-    """保存任务状态到文件（安全写入：临时文件 + rename 防止损坏）"""
+    """保存任务状态到文件（线程安全原子写入）"""
     global tasks
     tasks_file = "./data/tasks.json"
     try:
-        os.makedirs("./data", exist_ok=True)
-        tmp_file = tasks_file + ".tmp"
-        with open(tmp_file, 'w', encoding='utf-8') as f:
-            json.dump(tasks, f, ensure_ascii=False, indent=2)
-        # 原子替换，防止写入中断导致文件损坏
-        if os.path.exists(tasks_file):
-            os.replace(tmp_file, tasks_file)
-        else:
-            os.rename(tmp_file, tasks_file)
+        _atomic_write_json(tasks_file, tasks, _tasks_lock)
     except Exception as e:
         logger.error(f"[Router] 保存任务状态失败: {e}")
-        # 清理临时文件
-        try:
-            if os.path.exists(tasks_file + ".tmp"):
-                os.remove(tasks_file + ".tmp")
-        except Exception:
-            pass
 
 
 def log_task_input(task_id: str, task_type: str, input_data: dict):
@@ -726,8 +732,7 @@ async def ask_question_stream(request: AskQuestionRequest):
                         "timestamp": datetime.now().isoformat()
                     })
                 qa_history = qa_history[-50:]
-                with open(qa_history_file, 'w', encoding='utf-8') as f:
-                    _json.dump(qa_history, f, ensure_ascii=False, indent=2)
+                _atomic_write_json(qa_history_file, qa_history, _qa_history_lock)
             except Exception as e:
                 logger.warning(f"[QA流式] 保存历史失败: {e}")
 
@@ -1880,11 +1885,18 @@ async def agent_loop_run(request: AgentLoopRunRequest, background_tasks: Backgro
 
 
 @router.get("/agent-loop/{task_id}/stream")
-async def agent_loop_stream(task_id: str):
+async def agent_loop_stream(task_id: str, request: Request):
     engine = _get_agent_loop_engine()
+
     async def event_generator():
         try:
-            async for event in engine.stream_events(task_id):
+            async for event in engine.stream_events(task_id, heartbeat_interval=15.0):
+                if await request.is_disconnected():
+                    logger.info(f"[SSE] 客户端已断开连接: task_id={task_id}")
+                    return
+                if event is None:
+                    yield ": heartbeat\n\n"
+                    continue
                 event_dict = event.to_dict()
                 yield f"event: step\ndata: {json.dumps(event_dict, ensure_ascii=False)}\n\n"
             if task_id in tasks:
@@ -1904,6 +1916,7 @@ async def agent_loop_stream(task_id: str):
                 except Exception as save_err:
                     logger.error(f"[Router] 保存任务状态失败: {save_err}")
             yield f"event: error\ndata: {json.dumps({'message': str(e)})}\n\n"
+
     return StreamingResponse(
         event_generator(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"}

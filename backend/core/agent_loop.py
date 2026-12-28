@@ -85,16 +85,61 @@ class LoopEvent:
         return d
 
 
+class _TaskStreamChannel:
+    """非阻塞事件流通道：支持历史回放（防快结束竞态）、有界缓冲（防信号量死锁）与 TTL 清理"""
+
+    MAX_EVENTS = 1000
+
+    def __init__(self):
+        self.events: List[tuple] = []
+        self.done: bool = False
+        self.finished_at: Optional[float] = None
+        self._notify = asyncio.Event()
+
+    def publish(self, item: tuple):
+        if len(self.events) >= self.MAX_EVENTS:
+            # 丢弃最早的非终止事件，防止无人消费时内存无限增长或阻塞生产者
+            self.events.pop(0)
+        self.events.append(item)
+        if item[0] == "done":
+            self.done = True
+            self.finished_at = time.monotonic()
+        self._notify.set()
+        self._notify = asyncio.Event()
+
+    async def wait_for_index(self, index: int, timeout: float = 15.0) -> bool:
+        if index < len(self.events) or self.done:
+            return True
+        waiter = self._notify
+        try:
+            await asyncio.wait_for(waiter.wait(), timeout=timeout)
+            return True
+        except asyncio.TimeoutError:
+            return False
+
+
 class AgentLoopEngine:
     """Agent Loop 核心引擎"""
+
+    CHANNEL_TTL_SECONDS = 120.0
 
     def __init__(self, llm: LLM = None, tool_registry: ToolRegistry = None):
         self.llm = llm or get_llm()
         self.tool_registry = tool_registry or registry
         self._interrupt_flags: Dict[str, asyncio.Event] = {}
         self._task_semaphore = asyncio.Semaphore(MAX_CONCURRENT)  # 任务级并发控制
-        self._task_queues: Dict[str, asyncio.Queue] = {}  # 后台执行的事件队列
+        self._task_channels: Dict[str, _TaskStreamChannel] = {}  # 非阻塞可回放事件通道
         self._task_configs: Dict[str, dict] = {}  # 任务配置（model, tool_group）
+
+    def _cleanup_expired_channels(self):
+        now = time.monotonic()
+        expired = [
+            tid for tid, ch in self._task_channels.items()
+            if ch.done and ch.finished_at is not None and (now - ch.finished_at) > self.CHANNEL_TTL_SECONDS
+        ]
+        for tid in expired:
+            self._task_channels.pop(tid, None)
+            self._task_configs.pop(tid, None)
 
     def interrupt(self, task_id: str):
         """中断任务"""
@@ -111,10 +156,11 @@ class AgentLoopEngine:
         tool_group: str = "full",
         context_strategy: str = "sliding_window"
     ):
-        """后台执行 Agent Loop，将事件放入队列供 SSE 消费"""
+        """后台执行 Agent Loop，将事件发布到可回放通道供 SSE 消费"""
+        self._cleanup_expired_channels()
         task_id = task_id or str(uuid.uuid4())[:8]
-        queue = asyncio.Queue(maxsize=100)
-        self._task_queues[task_id] = queue
+        channel = _TaskStreamChannel()
+        self._task_channels[task_id] = channel
         self._task_configs[task_id] = {"model": model, "tool_group": tool_group}
 
         async def _runner():
@@ -125,14 +171,12 @@ class AgentLoopEngine:
                         model=model, tool_group=tool_group,
                         context_strategy=context_strategy
                     ):
-                        await queue.put(("step", event))
+                        channel.publish(("step", event))
             except Exception as e:
                 logger.error(f"[AgentLoop] 后台任务异常: {e}")
-                await queue.put(("error", str(e)))
+                channel.publish(("error", str(e)))
             finally:
-                await queue.put(("done", None))
-                self._task_queues.pop(task_id, None)
-                self._task_configs.pop(task_id, None)
+                channel.publish(("done", None))
 
         asyncio.create_task(_runner())
         return task_id
@@ -146,9 +190,10 @@ class AgentLoopEngine:
         format: str = "markdown",
         additional_requirements: str = ""
     ):
-        """后台执行文件报告流程，将事件放入队列供 SSE 消费"""
-        queue = asyncio.Queue(maxsize=100)
-        self._task_queues[task_id] = queue
+        """后台执行文件报告流程，将事件发布到可回放通道供 SSE 消费"""
+        self._cleanup_expired_channels()
+        channel = _TaskStreamChannel()
+        self._task_channels[task_id] = channel
         self._task_configs[task_id] = {"model": "file_report", "tool_group": "full"}
 
         async def _runner():
@@ -159,14 +204,12 @@ class AgentLoopEngine:
                         include_search=include_search, format=format,
                         additional_requirements=additional_requirements
                     ):
-                        await queue.put(("step", event))
+                        channel.publish(("step", event))
             except Exception as e:
                 logger.error(f"[FileReport] 后台任务异常: {e}")
-                await queue.put(("error", str(e)))
+                channel.publish(("error", str(e)))
             finally:
-                await queue.put(("done", None))
-                self._task_queues.pop(task_id, None)
-                self._task_configs.pop(task_id, None)
+                channel.publish(("done", None))
 
         asyncio.create_task(_runner())
         return task_id
@@ -182,6 +225,10 @@ class AgentLoopEngine:
     ) -> AsyncIterator[LoopEvent]:
         """文件报告流程：DocumentAgent → SearchAgent(可选) → ReportAgent"""
         start_time = time.time()
+        self._interrupt_flags[task_id] = asyncio.Event()
+        final_status = "completed"
+        started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        pipeline_steps: List[Dict] = []
 
         logger.info(f"[FileReport] ========== 文件报告任务开始 ==========")
         logger.info(f"[FileReport] task_id: {task_id}")
@@ -194,6 +241,11 @@ class AgentLoopEngine:
         yield LoopEvent(loop=0, type="start", stage="文件报告", content="文件报告任务已启动")
 
         try:
+            if self._interrupt_flags[task_id].is_set():
+                final_status = "interrupted"
+                yield LoopEvent(loop=0, stage="文件报告", type="done", result="任务已被用户中断", status="interrupted", duration=0.0)
+                return
+
             # ── Step 1: 读取文件 ──
             logger.info(f"[FileReport] Step 1: 读取文件 {file_path}")
             yield LoopEvent(loop=0, stage="解析文档", type="tool_call", tool="read_file",
@@ -205,13 +257,20 @@ class AgentLoopEngine:
             file_content = await doc_agent._read_document(file_path, "")
 
             if not file_content or not file_content.strip():
+                final_status = "failed"
                 yield LoopEvent(loop=0, stage="解析文档", type="error", content="文件内容为空或无法解析")
                 return
 
+            pipeline_steps.append({"role": "tool", "content": f"read_file: {len(file_content)} chars"})
             logger.info(f"[FileReport] 文件读取完成 | 内容长度: {len(file_content)} 字符")
             yield LoopEvent(loop=0, stage="解析文档", type="tool_call", tool="read_file",
                             tool_output=f"读取完成，{len(file_content)} 字符",
                             content="文件读取完成")
+
+            if self._interrupt_flags[task_id].is_set():
+                final_status = "interrupted"
+                yield LoopEvent(loop=0, stage="解析文档", type="done", result="任务已被用户中断", status="interrupted", duration=round(time.time() - start_time, 1))
+                return
 
             # ── Step 2: 搜索补充（可选）──
             search_context = ""
@@ -259,6 +318,11 @@ class AgentLoopEngine:
             else:
                 logger.info(f"[FileReport] Step 2: 跳过搜索（用户选择仅基于文件）")
 
+            if self._interrupt_flags[task_id].is_set():
+                final_status = "interrupted"
+                yield LoopEvent(loop=0, stage="生成报告", type="done", result="任务已被用户中断", status="interrupted", duration=round(time.time() - start_time, 1))
+                return
+
             # ── Step 3: 生成报告 ──
             logger.info(f"[FileReport] Step 3: 生成报告")
             yield LoopEvent(loop=0, stage="生成报告", type="tool_call", tool="generate_report",
@@ -299,26 +363,45 @@ class AgentLoopEngine:
                             status="completed", duration=duration)
 
         except Exception as e:
+            final_status = "failed"
             logger.error(f"[FileReport] 任务异常: {e}", exc_info=True)
             yield LoopEvent(type="error", content=f"文件报告生成失败: {str(e)}")
+        finally:
+            self._interrupt_flags.pop(task_id, None)
+            self._save_trace(
+                task_id,
+                f"文件报告: {topic}",
+                {"started_at": started_at, "messages": pipeline_steps, "token_budget": {"used": 0}},
+                final_status,
+            )
 
-    async def stream_events(self, task_id: str) -> AsyncIterator[LoopEvent]:
-        """从队列消费事件（供 SSE 端点使用）"""
-        queue = self._task_queues.get(task_id)
-        if not queue:
+    async def stream_events(self, task_id: str, heartbeat_interval: float = 15.0) -> AsyncIterator[Optional[LoopEvent]]:
+        """从可回放通道消费事件（超时返回 None 供 SSE 层发送心跳保活）"""
+        self._cleanup_expired_channels()
+        channel = self._task_channels.get(task_id)
+        if not channel:
             yield LoopEvent(type="error", content=f"任务不存在: {task_id}")
             return
 
+        cursor = 0
         while True:
-            msg_type, payload = await queue.get()
-            if msg_type == "step":
-                yield payload
-            elif msg_type == "error":
-                yield LoopEvent(type="error", content=payload)
+            while cursor < len(channel.events):
+                msg_type, payload = channel.events[cursor]
+                cursor += 1
+                if msg_type == "step":
+                    yield payload
+                elif msg_type == "error":
+                    yield LoopEvent(type="error", content=payload)
+                    return
+                elif msg_type == "done":
+                    return
+
+            if channel.done:
                 return
-            elif msg_type == "done":
-                return
-            queue.task_done()
+
+            got_update = await channel.wait_for_index(cursor, timeout=heartbeat_interval)
+            if not got_update:
+                yield None  # 心跳信号
 
     async def run(
         self,
@@ -353,8 +436,8 @@ class AgentLoopEngine:
         system_prompt = context._build_system_prompt(tools)
         context.init(system_prompt, goal)
 
-        # 预加载：如果 goal 中包含文件路径，自动读取文件内容并注入上下文
-        file_path_match = re.search(r'(\./data/uploads/[^\s,，。！？\n]+)', goal)
+        # 预加载：如果 goal 中包含上传文件路径（兼容 Windows 反斜杠与 Unix 正斜杠），自动读取文件内容并注入上下文
+        file_path_match = re.search(r'((?:\.[\\/])?data[\\/]uploads[\\/][^\s,，。！？\n]+)', goal)
         if file_path_match:
             file_path = file_path_match.group(1)
             logger.info(f"[AgentLoop] 检测到文件路径，预加载: {file_path}")
@@ -512,19 +595,19 @@ class AgentLoopEngine:
                     )
 
                 # 设置当前协程隔离的 task_id 与事件发射器上下文（供 ask_user 实时推送 SSE）
-                task_queue = self._task_queues.get(task_id)
+                task_channel = self._task_channels.get(task_id)
 
-                async def _emit_tool_event(ev: LoopEvent):
-                    if task_queue is not None:
-                        await task_queue.put(("step", ev))
+                def _emit_tool_event(ev: LoopEvent):
+                    if task_channel is not None:
+                        task_channel.publish(("step", ev))
 
                 self.tool_registry.set_task_context(
                     task_id,
-                    event_emitter=_emit_tool_event if task_queue is not None else None,
+                    event_emitter=_emit_tool_event if task_channel is not None else None,
                 )
 
                 async def _execute_with_retry(tc: Dict) -> Optional[Dict]:
-                    """执行单个工具调用（含重试逻辑，ContextVar 独立传递 tool_call_id）"""
+                    """执行单个工具调用（含针对错误返回的重试逻辑，ContextVar 独立传递 tool_call_id）"""
                     self.tool_registry.set_tool_call_id(tc.get("id"))
                     tool_name = tc["function"]["name"]
                     try:
@@ -538,32 +621,46 @@ class AgentLoopEngine:
                     logger.info(f"[Tool] >>> 开始调用 {tool_name}")
                     logger.info(f"[Tool] 模型: {model_name} | 轮次: Loop {loop_num} | 参数: {json.dumps(tool_args, ensure_ascii=False)}")
 
+                    tool_start = time.time()
+                    last_result = ""
                     for attempt in range(MAX_TOOL_RETRIES + 1):
                         try:
                             result = await self.tool_registry.execute(tool_name, tool_args, timeout)
-                            logger.info(f"[Tool] {tool_name} 完成 | 耗时: {round(time.time() - loop_start, 2)}s | 结果长度: {len(result)}")
-                            return {"tool_call_id": tc["id"], "name": tool_name, "result": result, "input": tool_args, "success": True}
+                            last_result = result
+                            is_error_payload = isinstance(result, str) and result.startswith('{"error":')
+                            if not is_error_payload:
+                                logger.info(f"[Tool] {tool_name} 完成 | 耗时: {round(time.time() - tool_start, 2)}s | 结果长度: {len(result)}")
+                                return {"tool_call_id": tc["id"], "name": tool_name, "result": result, "input": tool_args, "success": True}
+                            logger.warning(f"[Tool] {tool_name} 返回错误结果（尝试 {attempt+1}/{MAX_TOOL_RETRIES+1}）: {result[:120]}")
+                            if attempt < MAX_TOOL_RETRIES and tool_name != "ask_user":
+                                wait = 1 * (2 ** attempt)
+                                await asyncio.sleep(wait)
+                            else:
+                                return {"tool_call_id": tc["id"], "name": tool_name, "result": result, "input": tool_args, "success": False}
                         except Exception as e:
                             logger.error(f"[Tool] {tool_name} 执行失败 | 错误: {e}")
+                            last_result = json.dumps({"error": str(e)})
                             if attempt < MAX_TOOL_RETRIES:
                                 wait = 1 * (2 ** attempt)
                                 logger.info(f"[Tool] 重试 {attempt+1}/{MAX_TOOL_RETRIES} 等待 {wait}s...")
                                 await asyncio.sleep(wait)
                             else:
-                                return {"tool_call_id": tc["id"], "name": tool_name, "result": json.dumps({"error": str(e)}), "input": tool_args, "success": False}
+                                return {"tool_call_id": tc["id"], "name": tool_name, "result": last_result, "input": tool_args, "success": False}
+                    return {"tool_call_id": tc["id"], "name": tool_name, "result": last_result, "input": tool_args, "success": False}
 
                 results = await asyncio.gather(*[_execute_with_retry(tc) for tc in tool_calls])
 
-                # 检查连续失败：根据 result 中是否包含 {"error": 来判断
-                for r in results:
-                    if r is None:
-                        consecutive_failures += 1
-                    elif r.get("success") is False:
-                        consecutive_failures += 1
-                    elif r.get("result", "").startswith('{"error":'):
-                        consecutive_failures += 1
-                    else:
-                        consecutive_failures = 0  # 至少有一个成功就重置
+                # 按轮次检查连续失败：本轮所有工具调用均失败才 +1，任一成功则重置
+                turn_has_success = any(
+                    r is not None
+                    and r.get("success") is not False
+                    and not r.get("result", "").startswith('{"error":')
+                    for r in results
+                )
+                if turn_has_success:
+                    consecutive_failures = 0
+                else:
+                    consecutive_failures += 1
 
                 if consecutive_failures >= 3:
                     logger.error(f"[AgentLoop] 连续 {consecutive_failures} 次工具调用失败，终止")

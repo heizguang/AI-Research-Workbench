@@ -1,6 +1,7 @@
 """
 网络搜索工具 — 复用 SearchAgent 的搜索逻辑
 """
+import asyncio
 import json
 import logging
 import os
@@ -71,11 +72,12 @@ class WebSearchTool:
                 from tavily import TavilyClient
                 client = TavilyClient(api_key=self._tavily_api_key)
                 days = max((datetime.now() - datetime.strptime(start_date, "%Y-%m-%d")).days, 1)
-                response = client.search(
+                response = await asyncio.to_thread(
+                    client.search,
                     query=query,
                     max_results=max_results,
                     search_depth="advanced",
-                    days=days
+                    days=days,
                 )
                 for r in response.get("results", []):
                     all_results.append({

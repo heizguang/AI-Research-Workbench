@@ -92,13 +92,14 @@ class ReportStorage:
                 with open(file_path, 'r', encoding='utf-8') as f:
                     data = json.load(f)
                     # 只返回摘要信息，不返回完整内容
+                    content_text = data.get("content", "") or ""
                     reports.append({
                         "id": data.get("id"),
                         "topic": data.get("topic"),
                         "format": data.get("format"),
                         "mode": data.get("mode"),
                         "created_at": data.get("created_at"),
-                        "content_preview": data.get("content", "")
+                        "content_preview": content_text[:300] + ("..." if len(content_text) > 300 else ""),
                     })
             except Exception:
                 continue
