@@ -1,4 +1,4 @@
-﻿import axios from 'axios';
+import axios from 'axios';
 import {
   GeneratePPTRequest,
   APIResponse,
@@ -7,8 +7,12 @@ import {
   FileUploadResponse,
 } from '../types';
 
-// 获取后端基础地址（兼容本地开发 + GitHub Codespaces）
+// 获取后端基础地址（支持环境变量覆盖、GitHub Codespaces 与本地开发）
 export const getBackendBase = (): string => {
+  const envBase = process.env.REACT_APP_API_BASE?.trim();
+  if (envBase) {
+    return envBase.replace(/\/+$/, '');
+  }
   const { hostname } = window.location;
   // Codespaces: https://xxx-3081.app.github.dev → https://xxx-8081.app.github.dev
   if (hostname.endsWith('.app.github.dev')) {
