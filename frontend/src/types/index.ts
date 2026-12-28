@@ -36,12 +36,45 @@ export interface ReportSection {
 
 // 报告数据
 export interface Report {
+  id?: string;
   topic: string;
   mode: ReportMode;
   format: ReportFormat;
   content: string;
   sections: ReportSection[];
   created_at: string;
+}
+
+// PPT 模板项（兼容后端数组与分组结构）
+export interface PPTTemplateItem {
+  name: string;
+  description: string;
+  style?: PPTStyle | string;
+}
+
+// 后端结构化健康状态
+export interface HealthStatus {
+  status: string;
+  version?: string;
+  uptime_seconds?: number;
+  timestamp?: string;
+  checks?: {
+    llm_configured?: boolean;
+    tavily_configured?: boolean;
+    tools_registered?: number;
+    active_tasks?: number;
+    data_dir_writable?: boolean;
+  };
+}
+
+// Agent Loop 轨迹摘要
+export interface TraceSummary {
+  trace_id: string;
+  goal: string;
+  status: string;
+  total_tokens: number;
+  started_at?: string;
+  finished_at?: string;
 }
 
 // 搜索结果
@@ -211,6 +244,10 @@ export interface AgentLoopRunRequest {
   max_loops?: number;
   model?: 'smart' | 'fast';
   context_strategy?: string;
+  file_path?: string;
+  include_search?: boolean;
+  topic?: string;
+  additional_requirements?: string;
 }
 
 export interface AgentLoopRunResponse {
@@ -221,7 +258,7 @@ export interface AgentLoopRunResponse {
 
 export interface LoopEvent {
   loop: number;
-  type: string; // "think_chunk" | "think" | "tool_call" | "observe" | "done" | "error"
+  type: string; // "start" | "think_chunk" | "think" | "tool_call" | "observe" | "ask_user" | "done" | "error"
   stage?: string; // 流水线阶段（文件报告流程）：解析文档 / 搜索补充 / 生成报告
   content?: string;
   tool?: string;
@@ -231,6 +268,7 @@ export interface LoopEvent {
   result?: string;
   status?: string;
   tokens?: number;
+  duration?: number;
   timestamp?: string;
 }
 

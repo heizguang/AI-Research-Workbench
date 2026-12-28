@@ -3,8 +3,16 @@ import {
   GeneratePPTRequest,
   APIResponse,
   PPTData,
+  PPTTemplateItem,
   HistoryResponse,
   FileUploadResponse,
+  HealthStatus,
+  AgentLoopRunRequest,
+  AgentLoopRunResponse,
+  AgentLoopTrace,
+  LoopEvent,
+  ToolInfo,
+  TraceSummary,
 } from '../types';
 
 // 获取后端基础地址（支持环境变量覆盖、GitHub Codespaces 与本地开发）
@@ -31,23 +39,51 @@ const api = axios.create({
   },
 });
 
+const sleepWithSignal = (ms: number, signal?: AbortSignal): Promise<boolean> =>
+  new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+
 const pollTaskStatus = async <T>(
   taskId: string,
   statusEndpoint: string,
   maxAttempts: number = 60,
   intervalMs: number = 3000,
+  signal?: AbortSignal,
 ): Promise<APIResponse<T>> => {
   let attempts = 0;
 
   while (attempts < maxAttempts) {
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    const shouldContinue = await sleepWithSignal(intervalMs, signal);
+    if (!shouldContinue || signal?.aborted) {
+      return {
+        success: false,
+        error: '任务轮询已取消',
+      };
+    }
     attempts++;
 
     try {
       const statusResponse = await axios.get(
         `${getBackendBase()}/api${statusEndpoint}/${taskId}`,
-        { withCredentials: true, headers: { 'Content-Type': 'application/json' } },
-      ) as any;
+        {
+          withCredentials: true,
+          headers: { 'Content-Type': 'application/json' },
+          signal,
+        },
+      );
 
       const status = statusResponse.data?.data?.status;
       if (status === 'completed') {
@@ -63,7 +99,13 @@ const pollTaskStatus = async <T>(
           error: statusResponse.data.error || '任务失败',
         };
       }
-    } catch (error) {
+    } catch (error: any) {
+      if (error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED' || signal?.aborted) {
+        return {
+          success: false,
+          error: '任务轮询已取消',
+        };
+      }
       console.error('轮询任务状态失败', error);
     }
   }
@@ -97,7 +139,7 @@ export const reportAPI = {
   },
 
   download: (filename: string): string => {
-    return `${getBackendBase()}/api/reports/download/${filename}`;
+    return `${getBackendBase()}/api/reports/download/${encodeURIComponent(filename)}`;
   },
 
   save: async (topic: string, content: string, format: string = 'markdown', mode: string = 'ai'): Promise<APIResponse<{ report_id: string }>> => {
@@ -117,9 +159,40 @@ export const reportAPI = {
   },
 };
 
+export interface NormalizedTemplatesData {
+  items: PPTTemplateItem[];
+  decks: Record<string, any>;
+  layouts: Record<string, any>;
+  brands: Record<string, any>;
+}
+
 export const pptAPI = {
-  getTemplates: async (): Promise<APIResponse<{ decks: Record<string, any>; layouts: Record<string, any>; brands: Record<string, any> }>> => {
-    return api.get('/ppt/templates');
+  getTemplates: async (): Promise<APIResponse<NormalizedTemplatesData>> => {
+    const res = (await api.get('/ppt/templates')) as unknown as APIResponse<any>;
+    if (!res?.success) {
+      return res;
+    }
+    const raw = res.data;
+    if (Array.isArray(raw)) {
+      return {
+        ...res,
+        data: {
+          items: raw as PPTTemplateItem[],
+          decks: {},
+          layouts: {},
+          brands: {},
+        },
+      };
+    }
+    return {
+      ...res,
+      data: {
+        items: Array.isArray(raw?.items) ? raw.items : [],
+        decks: raw?.decks || {},
+        layouts: raw?.layouts || {},
+        brands: raw?.brands || {},
+      },
+    };
   },
 
   listGenerated: async (): Promise<APIResponse<{ files: Array<{ filename: string; size: number; created_at: string; download_url: string }>; total: number }>> => {
@@ -129,23 +202,23 @@ export const pptAPI = {
   generateAndWait: async (
     request: GeneratePPTRequest,
     onProgress?: (status: string) => void,
+    signal?: AbortSignal,
   ): Promise<APIResponse<PPTData>> => {
-    const submitResponse = await api.post('/ppt/generate', request) as any;
-    if (!submitResponse.success) {
-      return submitResponse;
+    const submitResponse = (await api.post('/ppt/generate', request, {
+      signal,
+    })) as unknown as APIResponse<{ task_id: string }>;
+    if (!submitResponse.success || !submitResponse.data?.task_id) {
+      return {
+        success: false,
+        error: submitResponse.error || submitResponse.message || '提交 PPT 生成任务失败',
+      };
     }
-    if (onProgress) {
-      onProgress('任务已提交，正在生成 PPT...');
-    }
-    return pollTaskStatus(submitResponse.data.task_id, '/ppt/task', 200, 3000);
-  },
-
-  getPreview: async (pptxName: string): Promise<APIResponse<{ pages: Array<{ filename: string; url: string }>; total: number }>> => {
-    return api.get(`/ppt/preview/${pptxName}`);
+    onProgress?.('任务已提交，正在生成 PPT...');
+    return pollTaskStatus<PPTData>(submitResponse.data.task_id, '/ppt/task', 200, 3000, signal);
   },
 
   download: (filename: string): string => {
-    return `${getBackendBase()}/api/ppt/download/${filename}`;
+    return `${getBackendBase()}/api/ppt/download/${encodeURIComponent(filename)}`;
   },
 };
 
@@ -190,35 +263,25 @@ export const logAPI = {
   getLogs: async (
     lines: number = 200,
     logType: string = 'backend',
-  ): Promise<APIResponse<{ lines: string[]; file: string; total_lines: number; showing: number }>> => {
+  ): Promise<APIResponse<{ lines: string[]; file: string; exists?: boolean; total_lines: number; showing: number }>> => {
     return api.get('/logs', { params: { lines, log_type: logType } });
   },
 };
 
 export const healthAPI = {
-  check: async (): Promise<{ status: string }> => {
+  check: async (): Promise<HealthStatus> => {
     return api.get('/health');
   },
 };
 
 export const agentLoopAPI = {
-  run: async (request: {
-    goal: string;
-    tools?: string[];
-    tool_group?: string;
-    max_loops?: number;
-    model?: 'smart' | 'fast';
-    context_strategy?: string;
-    file_path?: string;
-    include_search?: boolean;
-    topic?: string;
-  }) => {
+  run: async (request: AgentLoopRunRequest): Promise<AgentLoopRunResponse> => {
     return api.post('/agent-loop/run', request);
   },
 
   stream: (
     taskId: string,
-    onStep?: (event: any) => void,
+    onStep?: (event: LoopEvent) => void,
     onDone?: (data: any) => void,
     onError?: (error: string) => void,
   ): AbortController => {
@@ -326,30 +389,30 @@ export const agentLoopAPI = {
     return controller;
   },
 
-  interrupt: async (taskId: string) => {
+  interrupt: async (taskId: string): Promise<APIResponse<void>> => {
     return api.post(`/agent-loop/${taskId}/interrupt`);
   },
 
-  reply: async (taskId: string, toolCallId: string, answer: string) => {
+  reply: async (taskId: string, toolCallId: string, answer: string): Promise<APIResponse<void>> => {
     return api.post(`/agent-loop/${taskId}/reply`, {
       tool_call_id: toolCallId,
       answer,
     });
   },
 
-  getTrace: async (taskId: string) => {
+  getTrace: async (taskId: string): Promise<APIResponse<AgentLoopTrace>> => {
     return api.get(`/agent-loop/${taskId}/trace`);
   },
 
-  listTraces: async () => {
+  listTraces: async (): Promise<APIResponse<{ traces: TraceSummary[]; total: number }>> => {
     return api.get('/agent-loop/traces');
   },
 
-  getTools: async () => {
+  getTools: async (): Promise<APIResponse<{ tools: ToolInfo[] }>> => {
     return api.get('/agent-loop/tools');
   },
 
-  toggleTool: async (toolName: string) => {
+  toggleTool: async (toolName: string): Promise<APIResponse<{ tool: string; enabled: boolean }>> => {
     return api.post(`/agent-loop/tools/${toolName}/toggle`);
   },
 };
