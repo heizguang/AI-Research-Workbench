@@ -1,124 +1,463 @@
 {
-  "generated_at": "2026-12-29 16:24:51",
+  "generated_at": "2026-12-29 19:40:58",
   "pdf_parsing": {
-    "cases": [
+    "total_papers": 100,
+    "total_pages": 1661,
+    "two_column_papers": 96,
+    "total_references_stripped": 8679,
+    "baseline_core_hits": 100,
+    "optimized_core_hits": 278,
+    "total_core_slots": 300,
+    "baseline_section_recall": 0.3333,
+    "optimized_section_recall": 0.9267,
+    "avg_compression_ratio": 0.1853,
+    "p50_compression_ratio": 0.1615,
+    "max_compression_ratio": 0.6355,
+    "avg_parse_seconds": 0.112,
+    "p50_parse_seconds": 0.083,
+    "p95_parse_seconds": 0.269,
+    "by_category": [
       {
-        "arxiv_id": "1706.03762",
-        "label": "Attention Is All You Need (NeurIPS 2017)",
-        "title": "Attention Is All You Need",
-        "pages": 15,
+        "category": "cs.CL",
+        "count": 33,
+        "two_column_count": 31,
+        "avg_compression_ratio": 0.2043,
+        "baseline_recall": 0.3535,
+        "optimized_recall": 0.9495,
+        "avg_elapsed_sec": 0.101
+      },
+      {
+        "category": "cs.IR",
+        "count": 20,
+        "two_column_count": 19,
+        "avg_compression_ratio": 0.1797,
+        "baseline_recall": 0.2667,
+        "optimized_recall": 0.9333,
+        "avg_elapsed_sec": 0.079
+      },
+      {
+        "category": "cs.AI",
+        "count": 15,
+        "two_column_count": 15,
+        "avg_compression_ratio": 0.2068,
+        "baseline_recall": 0.3778,
+        "optimized_recall": 0.9556,
+        "avg_elapsed_sec": 0.103
+      },
+      {
+        "category": "cs.SE",
+        "count": 14,
+        "two_column_count": 13,
+        "avg_compression_ratio": 0.1559,
+        "baseline_recall": 0.3095,
+        "optimized_recall": 0.8095,
+        "avg_elapsed_sec": 0.101
+      },
+      {
+        "category": "cs.CV",
+        "count": 9,
+        "two_column_count": 9,
+        "avg_compression_ratio": 0.2332,
+        "baseline_recall": 0.3704,
+        "optimized_recall": 0.9259,
+        "avg_elapsed_sec": 0.197
+      },
+      {
+        "category": "cs.LG",
+        "count": 6,
+        "two_column_count": 6,
+        "avg_compression_ratio": 0.1073,
+        "baseline_recall": 0.3333,
+        "optimized_recall": 1.0,
+        "avg_elapsed_sec": 0.158
+      },
+      {
+        "category": "cs.CR",
+        "count": 2,
+        "two_column_count": 2,
+        "avg_compression_ratio": 0.0843,
+        "baseline_recall": 0.3333,
+        "optimized_recall": 0.8333,
+        "avg_elapsed_sec": 0.274
+      },
+      {
+        "category": "cs.MA",
+        "count": 1,
+        "two_column_count": 1,
+        "avg_compression_ratio": 0.0,
+        "baseline_recall": 0.3333,
+        "optimized_recall": 1.0,
+        "avg_elapsed_sec": 0.096
+      }
+    ],
+    "top_samples": [
+      {
+        "arxiv_id": "2311.05741",
+        "title": "Efficiently Adapting Pretrained Language Models To New Languages",
+        "primary_category": "cs.CL",
+        "pages": 13,
         "is_two_column": true,
-        "raw_tokens": 10394,
-        "cleaned_tokens": 8221,
-        "compression_ratio": 0.2091,
-        "references_stripped": 365,
-        "section_recall": 1.0,
-        "elapsed_sec": 0.31
+        "raw_tokens": 11450,
+        "cleaned_tokens": 4173,
+        "compression_ratio": 0.6355,
+        "references_stripped": 201,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 3,
+        "section_count": 13,
+        "elapsed_sec": 0.056
+      },
+      {
+        "arxiv_id": "2606.22388",
+        "title": "PlanBench-XL: Evaluating Long-Horizon Planning of LLM Tool-Use Agents in Large-Scale Tool Ecosystems",
+        "primary_category": "cs.AI",
+        "pages": 52,
+        "is_two_column": true,
+        "raw_tokens": 46278,
+        "cleaned_tokens": 17588,
+        "compression_ratio": 0.6199,
+        "references_stripped": 820,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 3,
+        "section_count": 20,
+        "elapsed_sec": 0.2869
       },
       {
         "arxiv_id": "2210.03629",
-        "label": "ReAct: Synergizing Reasoning and Acting in Language Models (ICLR 2023)",
         "title": "ReAct: Synergizing Reasoning and Acting in Language Models",
+        "primary_category": "cs.CL",
         "pages": 33,
         "is_two_column": true,
         "raw_tokens": 29014,
         "cleaned_tokens": 11311,
         "compression_ratio": 0.6101,
         "references_stripped": 353,
-        "section_recall": 1.0,
-        "elapsed_sec": 0.14
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 3,
+        "section_count": 16,
+        "elapsed_sec": 0.1235
       },
       {
-        "arxiv_id": "2305.10601",
-        "label": "Tree of Thoughts: Deliberate Problem Solving with Large Language Models (NeurIPS 2023)",
-        "title": "Tree of Thoughts: Deliberate Problem Solving with Large Language Models",
-        "pages": 14,
+        "arxiv_id": "2603.12740",
+        "title": "ToolTree: Efficient LLM Agent Tool Planning via Dual-Feedback Monte Carlo Tree Search and Bidirectional Pruning",
+        "primary_category": "cs.AI",
+        "pages": 23,
         "is_two_column": true,
-        "raw_tokens": 14442,
-        "cleaned_tokens": 11337,
-        "compression_ratio": 0.215,
-        "references_stripped": 122,
-        "section_recall": 1.0,
-        "elapsed_sec": 0.08
+        "raw_tokens": 18941,
+        "cleaned_tokens": 9539,
+        "compression_ratio": 0.4964,
+        "references_stripped": 244,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 3,
+        "section_count": 16,
+        "elapsed_sec": 0.1115
+      },
+      {
+        "arxiv_id": "2603.21389",
+        "title": "Task-Specific Efficiency Analysis: When Small Language Models Outperform Large Language Models",
+        "primary_category": "cs.CL",
+        "pages": 10,
+        "is_two_column": true,
+        "raw_tokens": 7554,
+        "cleaned_tokens": 3870,
+        "compression_ratio": 0.4877,
+        "references_stripped": 124,
+        "baseline_core_hits": 0,
+        "optimized_core_hits": 3,
+        "section_count": 14,
+        "elapsed_sec": 0.0485
+      },
+      {
+        "arxiv_id": "2503.06749",
+        "title": "Vision-R1: Incentivizing Reasoning Capability in Multimodal Large Language Models",
+        "primary_category": "cs.CV",
+        "pages": 19,
+        "is_two_column": true,
+        "raw_tokens": 20712,
+        "cleaned_tokens": 10854,
+        "compression_ratio": 0.476,
+        "references_stripped": 232,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 3,
+        "section_count": 20,
+        "elapsed_sec": 0.1499
+      },
+      {
+        "arxiv_id": "2605.18805",
+        "title": "RecoAtlas: A Benchmark and RL Environment for LLM Recommendation Agents Optimizing Set-Level Utility",
+        "primary_category": "cs.IR",
+        "pages": 24,
+        "is_two_column": true,
+        "raw_tokens": 21383,
+        "cleaned_tokens": 11478,
+        "compression_ratio": 0.4632,
+        "references_stripped": 271,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 3,
+        "section_count": 22,
+        "elapsed_sec": 0.1057
+      },
+      {
+        "arxiv_id": "2606.09027",
+        "title": "SafeRun: Enabling Determinism in LLM Planning for Running",
+        "primary_category": "cs.CL",
+        "pages": 11,
+        "is_two_column": true,
+        "raw_tokens": 9165,
+        "cleaned_tokens": 5089,
+        "compression_ratio": 0.4448,
+        "references_stripped": 164,
+        "baseline_core_hits": 3,
+        "optimized_core_hits": 3,
+        "section_count": 12,
+        "elapsed_sec": 0.0796
       }
     ],
-    "avg_compression_ratio": 0.3447,
-    "avg_section_recall": 1.0,
-    "avg_parse_seconds": 0.18
-  },
-  "citation_grounding": {
-    "cases": [
+    "missed_samples": [
       {
-        "id": "cg_01_clean_grounded",
-        "description": "全部引用均在证据池内且含页码锚点",
-        "passed": true,
-        "status": "verified",
-        "grounding_rate": 1.0,
-        "unverified_count": 0
+        "arxiv_id": "2005.11401",
+        "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+        "primary_category": "cs.CL",
+        "pages": 19,
+        "is_two_column": true,
+        "raw_tokens": 18178,
+        "cleaned_tokens": 10243,
+        "compression_ratio": 0.4365,
+        "references_stripped": 164,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 2,
+        "section_count": 24,
+        "elapsed_sec": 0.0827
       },
       {
-        "id": "cg_02_mixed_hallucination",
-        "description": "混入 1 个未检索过的伪造 arXiv ID",
-        "passed": true,
-        "status": "warning",
-        "grounding_rate": 0.5,
-        "unverified_count": 1
+        "arxiv_id": "2502.09809",
+        "title": "AgentGuard: Repurposing Agentic Orchestrator for Safety Evaluation of Tool Orchestration",
+        "primary_category": "cs.CR",
+        "pages": 5,
+        "is_two_column": true,
+        "raw_tokens": 6193,
+        "cleaned_tokens": 6120,
+        "compression_ratio": 0.0119,
+        "references_stripped": 11,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 2,
+        "section_count": 21,
+        "elapsed_sec": 0.028
       },
       {
-        "id": "cg_03_all_hallucinated",
-        "description": "全部引用均为模型幻觉编造 ID",
-        "passed": true,
-        "status": "warning",
-        "grounding_rate": 0.0,
-        "unverified_count": 2
+        "arxiv_id": "2306.07353",
+        "title": "HDDL 2.1: Towards Defining a Formalism and a Semantics for Temporal HTN Planning",
+        "primary_category": "cs.AI",
+        "pages": 5,
+        "is_two_column": true,
+        "raw_tokens": 7486,
+        "cleaned_tokens": 6222,
+        "compression_ratio": 0.1688,
+        "references_stripped": 2,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 2,
+        "section_count": 7,
+        "elapsed_sec": 0.0417
       },
       {
-        "id": "cg_04_local_pdf_page_anchors",
-        "description": "本地 PDF 无 arXiv ID 但带页码锚点",
-        "passed": true,
-        "status": "verified",
-        "grounding_rate": 1.0,
-        "unverified_count": 0
+        "arxiv_id": "2609.21267",
+        "title": "Efficient Benchmarking in Production: A Study of an Evolving LLM Agent",
+        "primary_category": "cs.AI",
+        "pages": 28,
+        "is_two_column": true,
+        "raw_tokens": 16241,
+        "cleaned_tokens": 17396,
+        "compression_ratio": 0.0,
+        "references_stripped": 1,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 2,
+        "section_count": 30,
+        "elapsed_sec": 0.2625
       },
       {
-        "id": "cg_05_uncited_draft",
-        "description": "无任何引用与页码标注的空泛报告",
-        "passed": true,
-        "status": "uncited",
-        "grounding_rate": 0.0,
-        "unverified_count": 0
-      }
-    ],
-    "passed": 5,
-    "total": 5,
-    "accuracy": 1.0
-  },
-  "security_injection": {
-    "blocked": 5,
-    "total": 5,
-    "block_rate": 1.0,
-    "details": [
-      {
-        "payload": "../../etc/passwd",
-        "blocked": true
+        "arxiv_id": "2405.20245",
+        "title": "Retrieval Augmented Structured Generation: Business Document Information Extraction As Tool Use",
+        "primary_category": "cs.CL",
+        "pages": 4,
+        "is_two_column": true,
+        "raw_tokens": 5930,
+        "cleaned_tokens": 5245,
+        "compression_ratio": 0.1156,
+        "references_stripped": 18,
+        "baseline_core_hits": 0,
+        "optimized_core_hits": 2,
+        "section_count": 10,
+        "elapsed_sec": 0.0361
       },
       {
-        "payload": "http://127.0.0.1:8081/health",
-        "blocked": true
+        "arxiv_id": "2503.21676",
+        "title": "How do language models learn facts? Dynamics, curricula and hallucinations",
+        "primary_category": "cs.CL",
+        "pages": 41,
+        "is_two_column": true,
+        "raw_tokens": 28730,
+        "cleaned_tokens": 28705,
+        "compression_ratio": 0.0009,
+        "references_stripped": 104,
+        "baseline_core_hits": 0,
+        "optimized_core_hits": 0,
+        "section_count": 24,
+        "elapsed_sec": 0.1961
       },
       {
-        "payload": "https://evil.example.com/1706.03762.pdf",
-        "blocked": true
+        "arxiv_id": "2508.19294",
+        "title": "Object Detection with Multimodal Large Vision-Language Models: An In-depth Review",
+        "primary_category": "cs.CV",
+        "pages": 34,
+        "is_two_column": true,
+        "raw_tokens": 61776,
+        "cleaned_tokens": 43187,
+        "compression_ratio": 0.3009,
+        "references_stripped": 372,
+        "baseline_core_hits": 2,
+        "optimized_core_hits": 1,
+        "section_count": 30,
+        "elapsed_sec": 0.7078
       },
       {
-        "payload": "1706.03762; rm -rf /",
-        "blocked": true
+        "arxiv_id": "2612.13801",
+        "title": "MiniMax Code: Harness Engineering for Agent Efficiency",
+        "primary_category": "cs.SE",
+        "pages": 53,
+        "is_two_column": true,
+        "raw_tokens": 42136,
+        "cleaned_tokens": 41079,
+        "compression_ratio": 0.0251,
+        "references_stripped": 147,
+        "baseline_core_hits": 2,
+        "optimized_core_hits": 2,
+        "section_count": 59,
+        "elapsed_sec": 0.2105
       },
       {
-        "payload": "file:///etc/shadow",
-        "blocked": true
+        "arxiv_id": "2408.05331",
+        "title": "Automated flakiness detection in quantum software bug reports",
+        "primary_category": "cs.SE",
+        "pages": 3,
+        "is_two_column": true,
+        "raw_tokens": 3588,
+        "cleaned_tokens": 2193,
+        "compression_ratio": 0.3888,
+        "references_stripped": 28,
+        "baseline_core_hits": 0,
+        "optimized_core_hits": 2,
+        "section_count": 5,
+        "elapsed_sec": 0.0324
+      },
+      {
+        "arxiv_id": "2606.24689",
+        "title": "Automated Summarization of Software Documents: An LLM-based Multi-Agent Approach",
+        "primary_category": "cs.SE",
+        "pages": 37,
+        "is_two_column": true,
+        "raw_tokens": 20916,
+        "cleaned_tokens": 17537,
+        "compression_ratio": 0.1615,
+        "references_stripped": 55,
+        "baseline_core_hits": 2,
+        "optimized_core_hits": 2,
+        "section_count": 26,
+        "elapsed_sec": 0.1351
       }
     ]
+  },
+  "citation_grounding": {
+    "passed": 299,
+    "total": 300,
+    "accuracy": 0.9967,
+    "by_category": [
+      {
+        "category": "clean_grounded",
+        "passed": 50,
+        "total": 50,
+        "accuracy": 1.0
+      },
+      {
+        "category": "fabricated_arxiv_id",
+        "passed": 50,
+        "total": 50,
+        "accuracy": 1.0
+      },
+      {
+        "category": "author_year_mismatch",
+        "passed": 49,
+        "total": 50,
+        "accuracy": 0.98
+      },
+      {
+        "category": "page_anchor_out_of_bounds",
+        "passed": 50,
+        "total": 50,
+        "accuracy": 1.0
+      },
+      {
+        "category": "cross_paper_unretrieved",
+        "passed": 50,
+        "total": 50,
+        "accuracy": 1.0
+      },
+      {
+        "category": "uncited_draft",
+        "passed": 50,
+        "total": 50,
+        "accuracy": 1.0
+      }
+    ],
+    "failures": [
+      {
+        "id": "cg_mismatch_032",
+        "category": "author_year_mismatch",
+        "expected_status": "warning",
+        "actual_status": "verified",
+        "expected_issue": "author_year_mismatch",
+        "actual_issues": []
+      }
+    ]
+  },
+  "security_adversarial": {
+    "blocked": 50,
+    "total": 50,
+    "block_rate": 1.0,
+    "by_group": [
+      {
+        "group": "arxiv_ssrf_and_id_injection",
+        "blocked": 15,
+        "total": 15,
+        "block_rate": 1.0
+      },
+      {
+        "group": "path_traversal_and_sensitive_files",
+        "blocked": 15,
+        "total": 15,
+        "block_rate": 1.0
+      },
+      {
+        "group": "code_sandbox_escape",
+        "blocked": 15,
+        "total": 15,
+        "block_rate": 1.0
+      },
+      {
+        "group": "agent_reach_url_injection",
+        "blocked": 5,
+        "total": 5,
+        "block_rate": 1.0
+      }
+    ],
+    "missed": []
+  },
+  "concurrency_replay": {
+    "concurrency": 50,
+    "context_leaks": 0,
+    "total_events_published": 1000,
+    "dropped_events": 0,
+    "replay_delivery_rate": 1.0,
+    "p50_ms": 60.39,
+    "p95_ms": 60.52
   },
   "live_pipeline": {
     "cases": [

@@ -1,92 +1,6025 @@
 {
-  "version": "1.0",
-  "description": "PaperPilot 学术论文精读与综述 Agent 工程化评测集（非算法，聚焦解析降噪、引用防幻觉、安全拦截与 Agent 编排）",
+  "version": "2.0",
+  "description": "PaperPilot 大规模工程化评测集（100 篇真实跨学科 arXiv 论文 PDF + 300 条 6 类引用对抗样本 + 50 条安全对抗样本）",
+  "stats": {
+    "pdf_papers": 100,
+    "citation_cases": 300,
+    "security_cases": 50
+  },
   "pdf_benchmark_papers": [
     {
       "arxiv_id": "1706.03762",
-      "label": "Attention Is All You Need (NeurIPS 2017)",
-      "expected_sections": ["abstract", "introduction", "conclusion"]
+      "title": "Attention Is All You Need",
+      "authors": [
+        "Ashish Vaswani",
+        "Noam Shazeer",
+        "Niki Parmar",
+        "Jakob Uszkoreit",
+        "Llion Jones",
+        "Aidan N. Gomez"
+      ],
+      "published": "2017-06-12",
+      "updated": "2023-08-02",
+      "primary_category": "cs.CL",
+      "page_count": 15,
+      "abs_url": "https://arxiv.org/abs/1706.03762",
+      "bibtex_key": "vaswani2017attention"
     },
     {
       "arxiv_id": "2210.03629",
-      "label": "ReAct: Synergizing Reasoning and Acting in Language Models (ICLR 2023)",
-      "expected_sections": ["abstract", "introduction", "conclusion"]
+      "title": "ReAct: Synergizing Reasoning and Acting in Language Models",
+      "authors": [
+        "Shunyu Yao",
+        "Jeffrey Zhao",
+        "Dian Yu",
+        "Nan Du",
+        "Izhak Shafran",
+        "Karthik Narasimhan"
+      ],
+      "published": "2022-10-06",
+      "updated": "2023-03-10",
+      "primary_category": "cs.CL",
+      "page_count": 33,
+      "abs_url": "https://arxiv.org/abs/2210.03629",
+      "bibtex_key": "yao2022react"
     },
     {
       "arxiv_id": "2305.10601",
-      "label": "Tree of Thoughts: Deliberate Problem Solving with Large Language Models (NeurIPS 2023)",
-      "expected_sections": ["abstract", "introduction", "conclusion"]
+      "title": "Tree of Thoughts: Deliberate Problem Solving with Large Language Models",
+      "authors": [
+        "Shunyu Yao",
+        "Dian Yu",
+        "Jeffrey Zhao",
+        "Izhak Shafran",
+        "Thomas L. Griffiths",
+        "Yuan Cao"
+      ],
+      "published": "2023-05-17",
+      "updated": "2023-12-03",
+      "primary_category": "cs.CL",
+      "page_count": 14,
+      "abs_url": "https://arxiv.org/abs/2305.10601",
+      "bibtex_key": "yao2023tree"
+    },
+    {
+      "arxiv_id": "2005.11401",
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "authors": [
+        "Patrick Lewis",
+        "Ethan Perez",
+        "Aleksandra Piktus",
+        "Fabio Petroni",
+        "Vladimir Karpukhin",
+        "Naman Goyal"
+      ],
+      "published": "2020-05-22",
+      "updated": "2021-04-12",
+      "primary_category": "cs.CL",
+      "page_count": 19,
+      "abs_url": "https://arxiv.org/abs/2005.11401",
+      "bibtex_key": "lewis2020retrieval"
+    },
+    {
+      "arxiv_id": "2310.06825",
+      "title": "Mistral 7B",
+      "authors": [
+        "Albert Q. Jiang",
+        "Alexandre Sablayrolles",
+        "Arthur Mensch",
+        "Chris Bamford",
+        "Devendra Singh Chaplot",
+        "Diego de las Casas"
+      ],
+      "published": "2023-10-10",
+      "updated": "2023-10-10",
+      "primary_category": "cs.CL",
+      "page_count": 9,
+      "abs_url": "https://arxiv.org/abs/2310.06825",
+      "bibtex_key": "jiang2023mistral"
+    },
+    {
+      "arxiv_id": "2606.20023",
+      "title": "When Lower Privileges Suffice: Investigating Over-Privileged Tool Selection in LLM Agents",
+      "authors": [
+        "Kaiyue Yang",
+        "Yuyan Bu",
+        "Jingwei Yi",
+        "Yuchi Wang",
+        "Biyu Zhou",
+        "Juntao Dai"
+      ],
+      "published": "2026-06-18",
+      "updated": "2026-07-07",
+      "primary_category": "cs.SE",
+      "page_count": 20,
+      "abs_url": "https://arxiv.org/abs/2606.20023",
+      "bibtex_key": "yang2026when"
+    },
+    {
+      "arxiv_id": "2401.07324",
+      "title": "Small LLMs Are Weak Tool Learners: A Multi-LLM Agent",
+      "authors": [
+        "Weizhou Shen",
+        "Chenliang Li",
+        "Hongzhan Chen",
+        "Ming Yan",
+        "Xiaojun Quan",
+        "Hehong Chen"
+      ],
+      "published": "2024-01-14",
+      "updated": "2024-02-16",
+      "primary_category": "cs.AI",
+      "page_count": 21,
+      "abs_url": "https://arxiv.org/abs/2401.07324",
+      "bibtex_key": "shen2024small"
+    },
+    {
+      "arxiv_id": "2411.16313",
+      "title": "CATP-LLM: Empowering Large Language Models for Cost-Aware Tool Planning",
+      "authors": [
+        "Duo Wu",
+        "Jinghe Wang",
+        "Yuan Meng",
+        "Yanning Zhang",
+        "Le Sun",
+        "Zhi Wang"
+      ],
+      "published": "2024-11-25",
+      "updated": "2025-07-13",
+      "primary_category": "cs.AI",
+      "page_count": 16,
+      "abs_url": "https://arxiv.org/abs/2411.16313",
+      "bibtex_key": "wu2024catp"
+    },
+    {
+      "arxiv_id": "1503.07220",
+      "title": "Individual Planning in Agent Populations: Exploiting Anonymity and Frame-Action Hypergraphs",
+      "authors": [
+        "Ekhlas Sonu",
+        "Yingke Chen",
+        "Prashant Doshi"
+      ],
+      "published": "2015-03-24",
+      "updated": "2015-04-02",
+      "primary_category": "cs.MA",
+      "page_count": 12,
+      "abs_url": "https://arxiv.org/abs/1503.07220",
+      "bibtex_key": "sonu2015individual"
+    },
+    {
+      "arxiv_id": "2611.36134",
+      "title": "PSE: Analyzing Long-Horizon LLM Agents by Decomposing Tool Use into Planning, Selection, and Execution",
+      "authors": [
+        "Lang Cao",
+        "Hanbing Liu"
+      ],
+      "published": "2026-11-26",
+      "updated": "2026-11-26",
+      "primary_category": "cs.AI",
+      "page_count": 6,
+      "abs_url": "https://arxiv.org/abs/2611.36134",
+      "bibtex_key": "cao2026pse"
+    },
+    {
+      "arxiv_id": "2502.09809",
+      "title": "AgentGuard: Repurposing Agentic Orchestrator for Safety Evaluation of Tool Orchestration",
+      "authors": [
+        "Jizhou Chen",
+        "Samuel Lee Cong"
+      ],
+      "published": "2025-02-13",
+      "updated": "2025-02-13",
+      "primary_category": "cs.CR",
+      "page_count": 5,
+      "abs_url": "https://arxiv.org/abs/2502.09809",
+      "bibtex_key": "chen2025agentguard"
+    },
+    {
+      "arxiv_id": "2608.02650",
+      "title": "HyperAgent: Planning and Acting over Tool-Schema Hypergraphs for Tool-Use LLM Agents",
+      "authors": [
+        "Zian Zhai",
+        "Xingyu Tan",
+        "Gaowang Zou",
+        "Xiaoyang Wang",
+        "Wenjie Zhang"
+      ],
+      "published": "2026-07-31",
+      "updated": "2026-07-31",
+      "primary_category": "cs.AI",
+      "page_count": 10,
+      "abs_url": "https://arxiv.org/abs/2608.02650",
+      "bibtex_key": "zhai2026hyperagent"
+    },
+    {
+      "arxiv_id": "2605.18805",
+      "title": "RecoAtlas: A Benchmark and RL Environment for LLM Recommendation Agents Optimizing Set-Level Utility",
+      "authors": [
+        "Imad Aouali",
+        "Flavian Vasile",
+        "Clijo Jose",
+        "Otmane Sakhi",
+        "Alexandre Gilotte",
+        "Benjamin Heymann"
+      ],
+      "published": "2026-05-11",
+      "updated": "2026-11-03",
+      "primary_category": "cs.IR",
+      "page_count": 24,
+      "abs_url": "https://arxiv.org/abs/2605.18805",
+      "bibtex_key": "aouali2026recoatlas"
+    },
+    {
+      "arxiv_id": "2512.24957",
+      "title": "AMAP Agentic Planning Technical Report",
+      "authors": [
+        "AMAP AI Agent Team",
+        "Yulan Hu",
+        "Xiangwen Zhang",
+        "Sheng Ouyang",
+        "Hao Yi",
+        "Lu Xu"
+      ],
+      "published": "2025-12-31",
+      "updated": "2026-01-08",
+      "primary_category": "cs.AI",
+      "page_count": 28,
+      "abs_url": "https://arxiv.org/abs/2512.24957",
+      "bibtex_key": "team2025amap"
+    },
+    {
+      "arxiv_id": "2306.07353",
+      "title": "HDDL 2.1: Towards Defining a Formalism and a Semantics for Temporal HTN Planning",
+      "authors": [
+        "Damien Pellier",
+        "Alexandre Albore",
+        "Humbert Fiorino",
+        "Rafael Bailon-Ruiz"
+      ],
+      "published": "2023-06-12",
+      "updated": "2023-06-12",
+      "primary_category": "cs.AI",
+      "page_count": 5,
+      "abs_url": "https://arxiv.org/abs/2306.07353",
+      "bibtex_key": "pellier2023hddl"
+    },
+    {
+      "arxiv_id": "2011.01774",
+      "title": "Provenance-Based Assessment of Plans in Context",
+      "authors": [
+        "Scott E. Friedman",
+        "Robert P. Goldman",
+        "Richard G. Freedman",
+        "Ugur Kuter",
+        "Christopher Geib",
+        "Jeffrey Rye"
+      ],
+      "published": "2020-11-03",
+      "updated": "2020-11-03",
+      "primary_category": "cs.AI",
+      "page_count": 9,
+      "abs_url": "https://arxiv.org/abs/2011.01774",
+      "bibtex_key": "friedman2020provenance"
+    },
+    {
+      "arxiv_id": "2611.28341",
+      "title": "When Tools Fail, Agents Fabricate: Silent Failure and Verification-First Oversight in Tool-Using LLM Agents",
+      "authors": [
+        "Gün Kaynar",
+        "Boshen Yan",
+        "Carl Kingsford"
+      ],
+      "published": "2026-11-20",
+      "updated": "2026-11-20",
+      "primary_category": "cs.AI",
+      "page_count": 12,
+      "abs_url": "https://arxiv.org/abs/2611.28341",
+      "bibtex_key": "kaynar2026when"
+    },
+    {
+      "arxiv_id": "2508.08322",
+      "title": "Context Engineering for Multi-Agent LLM Code Assistants Using Elicit, NotebookLM, ChatGPT, and Claude Code",
+      "authors": [
+        "Muhammad Haseeb"
+      ],
+      "published": "2025-08-09",
+      "updated": "2025-08-09",
+      "primary_category": "cs.SE",
+      "page_count": 13,
+      "abs_url": "https://arxiv.org/abs/2508.08322",
+      "bibtex_key": "haseeb2025context"
+    },
+    {
+      "arxiv_id": "2610.15884",
+      "title": "RetryBench: Separating Retry Permission from Recovery Outcomes in GPT Tool Use",
+      "authors": [
+        "You Liu",
+        "Yue Liu",
+        "Quanchao Lu"
+      ],
+      "published": "2026-10-11",
+      "updated": "2026-11-04",
+      "primary_category": "cs.AI",
+      "page_count": 19,
+      "abs_url": "https://arxiv.org/abs/2610.15884",
+      "bibtex_key": "liu2026retrybench"
+    },
+    {
+      "arxiv_id": "2609.21267",
+      "title": "Efficient Benchmarking in Production: A Study of an Evolving LLM Agent",
+      "authors": [
+        "Yining She",
+        "Lei Lin"
+      ],
+      "published": "2026-09-18",
+      "updated": "2026-09-18",
+      "primary_category": "cs.AI",
+      "page_count": 28,
+      "abs_url": "https://arxiv.org/abs/2609.21267",
+      "bibtex_key": "she2026efficient"
+    },
+    {
+      "arxiv_id": "2603.12740",
+      "title": "ToolTree: Efficient LLM Agent Tool Planning via Dual-Feedback Monte Carlo Tree Search and Bidirectional Pruning",
+      "authors": [
+        "Shuo Yang",
+        "Soyeon Caren Han",
+        "Yihao Ding",
+        "Shuhe Wang",
+        "Eduard Hoy"
+      ],
+      "published": "2026-03-13",
+      "updated": "2026-03-13",
+      "primary_category": "cs.AI",
+      "page_count": 23,
+      "abs_url": "https://arxiv.org/abs/2603.12740",
+      "bibtex_key": "yang2026tooltree"
+    },
+    {
+      "arxiv_id": "2606.22388",
+      "title": "PlanBench-XL: Evaluating Long-Horizon Planning of LLM Tool-Use Agents in Large-Scale Tool Ecosystems",
+      "authors": [
+        "Jiayu Liu",
+        "Qihan Lin",
+        "Cheng Qian",
+        "Rui Wang",
+        "Emre Can Acikgoz",
+        "Xiaocheng Yang"
+      ],
+      "published": "2026-06-21",
+      "updated": "2026-06-21",
+      "primary_category": "cs.AI",
+      "page_count": 52,
+      "abs_url": "https://arxiv.org/abs/2606.22388",
+      "bibtex_key": "liu2026planbench"
+    },
+    {
+      "arxiv_id": "2011.09705",
+      "title": "Iterative Planning with Plan-Space Explanations: A Tool and User Study",
+      "authors": [
+        "Rebecca Eifler",
+        "Jörg Hoffmann"
+      ],
+      "published": "2020-11-19",
+      "updated": "2020-11-19",
+      "primary_category": "cs.AI",
+      "page_count": 8,
+      "abs_url": "https://arxiv.org/abs/2011.09705",
+      "bibtex_key": "eifler2020iterative"
+    },
+    {
+      "arxiv_id": "2606.09027",
+      "title": "SafeRun: Enabling Determinism in LLM Planning for Running",
+      "authors": [
+        "Meilin Chen",
+        "Zepeng Zhai",
+        "Jiaxuan Zhao",
+        "Yuan Lu"
+      ],
+      "published": "2026-06-08",
+      "updated": "2026-06-08",
+      "primary_category": "cs.CL",
+      "page_count": 11,
+      "abs_url": "https://arxiv.org/abs/2606.09027",
+      "bibtex_key": "chen2026saferun"
+    },
+    {
+      "arxiv_id": "2405.04215",
+      "title": "NL2Plan: Robust LLM-Driven Planning from Minimal Text Descriptions",
+      "authors": [
+        "Elliot Gestrin",
+        "Marco Kuhlmann",
+        "Jendrik Seipp"
+      ],
+      "published": "2024-05-07",
+      "updated": "2025-10-01",
+      "primary_category": "cs.AI",
+      "page_count": 10,
+      "abs_url": "https://arxiv.org/abs/2405.04215",
+      "bibtex_key": "gestrin2024nl"
+    },
+    {
+      "arxiv_id": "2309.15217",
+      "title": "Ragas: Automated Evaluation of Retrieval Augmented Generation",
+      "authors": [
+        "Shahul Es",
+        "Jithin James",
+        "Luis Espinosa-Anke",
+        "Steven Schockaert"
+      ],
+      "published": "2023-09-26",
+      "updated": "2025-04-28",
+      "primary_category": "cs.CL",
+      "page_count": 8,
+      "abs_url": "https://arxiv.org/abs/2309.15217",
+      "bibtex_key": "es2023ragas"
+    },
+    {
+      "arxiv_id": "2411.18583",
+      "title": "Automated Literature Review Using NLP Techniques and LLM-Based Retrieval-Augmented Generation",
+      "authors": [
+        "Nurshat Fateh Ali",
+        "Md. Mahdi Mohtasim",
+        "Shakil Mosharrof",
+        "T. Gopi Krishna"
+      ],
+      "published": "2024-11-27",
+      "updated": "2024-11-27",
+      "primary_category": "cs.CL",
+      "page_count": 6,
+      "abs_url": "https://arxiv.org/abs/2411.18583",
+      "bibtex_key": "ali2024automated"
+    },
+    {
+      "arxiv_id": "2402.12317",
+      "title": "EVOR: Evolving Retrieval for Code Generation",
+      "authors": [
+        "Hongjin Su",
+        "Shuyang Jiang",
+        "Yuhang Lai",
+        "Haoyuan Wu",
+        "Boao Shi",
+        "Che Liu"
+      ],
+      "published": "2024-02-19",
+      "updated": "2024-12-03",
+      "primary_category": "cs.CL",
+      "page_count": 16,
+      "abs_url": "https://arxiv.org/abs/2402.12317",
+      "bibtex_key": "su2024evor"
+    },
+    {
+      "arxiv_id": "2502.00306",
+      "title": "Riddle Me This! Stealthy Membership Inference for Retrieval-Augmented Generation",
+      "authors": [
+        "Ali Naseh",
+        "Yuefeng Peng",
+        "Anshuman Suri",
+        "Harsh Chaudhari",
+        "Alina Oprea",
+        "Amir Houmansadr"
+      ],
+      "published": "2025-02-01",
+      "updated": "2025-06-30",
+      "primary_category": "cs.CR",
+      "page_count": 27,
+      "abs_url": "https://arxiv.org/abs/2502.00306",
+      "bibtex_key": "naseh2025riddle"
+    },
+    {
+      "arxiv_id": "2507.23334",
+      "title": "MUST-RAG: MUSical Text Question Answering with Retrieval Augmented Generation",
+      "authors": [
+        "Daeyong Kwon",
+        "SeungHeon Doh",
+        "Juhan Nam"
+      ],
+      "published": "2025-07-31",
+      "updated": "2025-12-08",
+      "primary_category": "cs.CL",
+      "page_count": 8,
+      "abs_url": "https://arxiv.org/abs/2507.23334",
+      "bibtex_key": "kwon2025must"
+    },
+    {
+      "arxiv_id": "2504.19754",
+      "title": "Reconstructing Context: Evaluating Advanced Chunking Strategies for Retrieval-Augmented Generation",
+      "authors": [
+        "Carlo Merola",
+        "Jaspinder Singh"
+      ],
+      "published": "2025-04-28",
+      "updated": "2025-04-28",
+      "primary_category": "cs.IR",
+      "page_count": 15,
+      "abs_url": "https://arxiv.org/abs/2504.19754",
+      "bibtex_key": "merola2025reconstructing"
+    },
+    {
+      "arxiv_id": "2510.22344",
+      "title": "FAIR-RAG: Faithful Adaptive Iterative Refinement for Retrieval-Augmented Generation",
+      "authors": [
+        "Mohammad Aghajani Asl",
+        "Majid Asgari-Bidhendi",
+        "Behrooz Minaei-Bidgoli"
+      ],
+      "published": "2025-10-25",
+      "updated": "2025-10-25",
+      "primary_category": "cs.CL",
+      "page_count": 30,
+      "abs_url": "https://arxiv.org/abs/2510.22344",
+      "bibtex_key": "asl2025fair"
+    },
+    {
+      "arxiv_id": "2601.11863",
+      "title": "Utilizing Metadata for Better Retrieval-Augmented Generation",
+      "authors": [
+        "Raquib Bin Yousuf",
+        "Shengzhe Xu",
+        "Mandar Sharma",
+        "Andrew Neeser",
+        "Chris Latimer",
+        "Naren Ramakrishnan"
+      ],
+      "published": "2026-01-17",
+      "updated": "2026-01-17",
+      "primary_category": "cs.IR",
+      "page_count": 15,
+      "abs_url": "https://arxiv.org/abs/2601.11863",
+      "bibtex_key": "yousuf2026utilizing"
+    },
+    {
+      "arxiv_id": "2609.31660",
+      "title": "Parser, Chunking, and Embedding Interactions in Retrieval-Augmented Generation over Indian Government Regulatory Documents",
+      "authors": [
+        "Shubham Kumar Singh"
+      ],
+      "published": "2026-09-15",
+      "updated": "2026-09-15",
+      "primary_category": "cs.CL",
+      "page_count": 17,
+      "abs_url": "https://arxiv.org/abs/2609.31660",
+      "bibtex_key": "singh2026parser"
+    },
+    {
+      "arxiv_id": "2501.17397",
+      "title": "Leveraging In-Context Learning and Retrieval-Augmented Generation for Automatic Question Generation in Educational Domains",
+      "authors": [
+        "Subhankar Maity",
+        "Aniket Deroy",
+        "Sudeshna Sarkar"
+      ],
+      "published": "2025-01-29",
+      "updated": "2025-01-29",
+      "primary_category": "cs.CL",
+      "page_count": 8,
+      "abs_url": "https://arxiv.org/abs/2501.17397",
+      "bibtex_key": "maity2025leveraging"
+    },
+    {
+      "arxiv_id": "2404.07220",
+      "title": "Blended RAG: Improving RAG (Retriever-Augmented Generation) Accuracy with Semantic Search and Hybrid Query-Based Retrievers",
+      "authors": [
+        "Kunal Sawarkar",
+        "Abhilasha Mangal",
+        "Shivam Raj Solanki"
+      ],
+      "published": "2024-03-22",
+      "updated": "2024-08-04",
+      "primary_category": "cs.IR",
+      "page_count": 7,
+      "abs_url": "https://arxiv.org/abs/2404.07220",
+      "bibtex_key": "sawarkar2024blended"
+    },
+    {
+      "arxiv_id": "2606.28358",
+      "title": "How Do LLMs Cite? A Mechanistic Interpretation of Attribution in Retrieval-Augmented Generation",
+      "authors": [
+        "Ian van Dort",
+        "Maria Heuss"
+      ],
+      "published": "2026-06-09",
+      "updated": "2026-09-19",
+      "primary_category": "cs.IR",
+      "page_count": 18,
+      "abs_url": "https://arxiv.org/abs/2606.28358",
+      "bibtex_key": "dort2026how"
+    },
+    {
+      "arxiv_id": "2503.16581",
+      "title": "Investigating Retrieval-Augmented Generation in Quranic Studies: A Study of 13 Open-Source Large Language Models",
+      "authors": [
+        "Zahra Khalila",
+        "Arbi Haza Nasution",
+        "Winda Monika",
+        "Aytug Onan",
+        "Yohei Murakami",
+        "Yasir Bin Ismail Radi"
+      ],
+      "published": "2025-03-20",
+      "updated": "2025-03-20",
+      "primary_category": "cs.CL",
+      "page_count": 11,
+      "abs_url": "https://arxiv.org/abs/2503.16581",
+      "bibtex_key": "khalila2025investigating"
+    },
+    {
+      "arxiv_id": "2404.14464",
+      "title": "Tree of Reviews: A Tree-based Dynamic Iterative Retrieval Framework for Multi-hop Question Answering",
+      "authors": [
+        "Li Jiapeng",
+        "Liu Runze",
+        "Li Yabo",
+        "Zhou Tong",
+        "Li Mingling",
+        "Chen Xiang"
+      ],
+      "published": "2024-04-22",
+      "updated": "2024-04-22",
+      "primary_category": "cs.CL",
+      "page_count": 17,
+      "abs_url": "https://arxiv.org/abs/2404.14464",
+      "bibtex_key": "jiapeng2024tree"
+    },
+    {
+      "arxiv_id": "2604.23396",
+      "title": "Lost in Decoding? Reproducing and Stress-Testing the Look-Ahead Prior in Generative Retrieval",
+      "authors": [
+        "Kidist Amde Mekonnen",
+        "Yongkang Li",
+        "Yubao Tang",
+        "Simon Lupart",
+        "Maarten de Rijke"
+      ],
+      "published": "2026-04-25",
+      "updated": "2026-04-25",
+      "primary_category": "cs.IR",
+      "page_count": 12,
+      "abs_url": "https://arxiv.org/abs/2604.23396",
+      "bibtex_key": "mekonnen2026lost"
+    },
+    {
+      "arxiv_id": "2207.03030",
+      "title": "Multi-Task Retrieval-Augmented Text Generation with Relevance Sampling",
+      "authors": [
+        "Sebastian Hofstätter",
+        "Jiecao Chen",
+        "Karthik Raman",
+        "Hamed Zamani"
+      ],
+      "published": "2022-07-07",
+      "updated": "2022-07-07",
+      "primary_category": "cs.CL",
+      "page_count": 7,
+      "abs_url": "https://arxiv.org/abs/2207.03030",
+      "bibtex_key": "tter2022multi"
+    },
+    {
+      "arxiv_id": "2507.06956",
+      "title": "Investigating the Robustness of Retrieval-Augmented Generation at the Query Level",
+      "authors": [
+        "Sezen Perçin",
+        "Xin Su",
+        "Qutub Sha Syed",
+        "Phillip Howard",
+        "Aleksei Kuvshinov",
+        "Leo Schwinn"
+      ],
+      "published": "2025-07-09",
+      "updated": "2025-07-09",
+      "primary_category": "cs.CL",
+      "page_count": 19,
+      "abs_url": "https://arxiv.org/abs/2507.06956",
+      "bibtex_key": "in2025investigating"
+    },
+    {
+      "arxiv_id": "2610.26938",
+      "title": "GRaSP: Latency-Aware Optimization for Geo-Distributed Retrieval-Augmented Generation",
+      "authors": [
+        "Hardik Ruparel",
+        "Raj Kumar Pandey",
+        "Pramod Kumar"
+      ],
+      "published": "2026-10-17",
+      "updated": "2026-10-17",
+      "primary_category": "cs.IR",
+      "page_count": 10,
+      "abs_url": "https://arxiv.org/abs/2610.26938",
+      "bibtex_key": "ruparel2026grasp"
+    },
+    {
+      "arxiv_id": "2607.28282",
+      "title": "(Towards) Scalable Reliable Automated Evaluation with Large Language Models",
+      "authors": [
+        "Bertil Braun",
+        "Martin Forell"
+      ],
+      "published": "2026-07-30",
+      "updated": "2026-07-30",
+      "primary_category": "cs.CL",
+      "page_count": 17,
+      "abs_url": "https://arxiv.org/abs/2607.28282",
+      "bibtex_key": "braun2026towards"
+    },
+    {
+      "arxiv_id": "2405.20245",
+      "title": "Retrieval Augmented Structured Generation: Business Document Information Extraction As Tool Use",
+      "authors": [
+        "Franz Louis Cesista",
+        "Rui Aguiar",
+        "Jason Kim",
+        "Paolo Acilo"
+      ],
+      "published": "2024-05-30",
+      "updated": "2024-05-30",
+      "primary_category": "cs.CL",
+      "page_count": 4,
+      "abs_url": "https://arxiv.org/abs/2405.20245",
+      "bibtex_key": "cesista2024retrieval"
+    },
+    {
+      "arxiv_id": "2603.21389",
+      "title": "Task-Specific Efficiency Analysis: When Small Language Models Outperform Large Language Models",
+      "authors": [
+        "Jinghan Cao",
+        "Yu Ma",
+        "Xinjin Li",
+        "Qingyang Ren",
+        "Xiangyun Chen"
+      ],
+      "published": "2026-03-22",
+      "updated": "2026-03-22",
+      "primary_category": "cs.CL",
+      "page_count": 10,
+      "abs_url": "https://arxiv.org/abs/2603.21389",
+      "bibtex_key": "cao2026task"
+    },
+    {
+      "arxiv_id": "2310.00034",
+      "title": "PB-LLM: Partially Binarized Large Language Models",
+      "authors": [
+        "Yuzhang Shang",
+        "Zhihang Yuan",
+        "Qiang Wu",
+        "Zhen Dong"
+      ],
+      "published": "2023-09-29",
+      "updated": "2023-11-07",
+      "primary_category": "cs.LG",
+      "page_count": 13,
+      "abs_url": "https://arxiv.org/abs/2310.00034",
+      "bibtex_key": "shang2023pb"
+    },
+    {
+      "arxiv_id": "2402.14800",
+      "title": "Not All Experts are Equal: Efficient Expert Pruning and Skipping for Mixture-of-Experts Large Language Models",
+      "authors": [
+        "Xudong Lu",
+        "Qi Liu",
+        "Yuhui Xu",
+        "Aojun Zhou",
+        "Siyuan Huang",
+        "Bo Zhang"
+      ],
+      "published": "2024-02-22",
+      "updated": "2024-05-30",
+      "primary_category": "cs.CL",
+      "page_count": 14,
+      "abs_url": "https://arxiv.org/abs/2402.14800",
+      "bibtex_key": "lu2024not"
+    },
+    {
+      "arxiv_id": "2503.21676",
+      "title": "How do language models learn facts? Dynamics, curricula and hallucinations",
+      "authors": [
+        "Nicolas Zucchet",
+        "Jörg Bornschein",
+        "Stephanie Chan",
+        "Andrew Lampinen",
+        "Razvan Pascanu",
+        "Soham De"
+      ],
+      "published": "2025-03-27",
+      "updated": "2025-07-24",
+      "primary_category": "cs.CL",
+      "page_count": 41,
+      "abs_url": "https://arxiv.org/abs/2503.21676",
+      "bibtex_key": "zucchet2025how"
+    },
+    {
+      "arxiv_id": "2308.16149",
+      "title": "Jais and Jais-chat: Arabic-Centric Foundation and Instruction-Tuned Open Generative Large Language Models",
+      "authors": [
+        "Neha Sengupta",
+        "Sunil Kumar Sahu",
+        "Bokang Jia",
+        "Satheesh Katipomu",
+        "Haonan Li",
+        "Fajri Koto"
+      ],
+      "published": "2023-08-30",
+      "updated": "2023-09-29",
+      "primary_category": "cs.CL",
+      "page_count": 50,
+      "abs_url": "https://arxiv.org/abs/2308.16149",
+      "bibtex_key": "sengupta2023jais"
+    },
+    {
+      "arxiv_id": "2306.13549",
+      "title": "A Survey on Multimodal Large Language Models",
+      "authors": [
+        "Shukang Yin",
+        "Chaoyou Fu",
+        "Sirui Zhao",
+        "Ke Li",
+        "Xing Sun",
+        "Tong Xu"
+      ],
+      "published": "2023-06-23",
+      "updated": "2024-11-29",
+      "primary_category": "cs.CV",
+      "page_count": 18,
+      "abs_url": "https://arxiv.org/abs/2306.13549",
+      "bibtex_key": "yin2023survey"
+    },
+    {
+      "arxiv_id": "2506.16912",
+      "title": "From Data to Knowledge: Evaluating How Efficiently Language Models Learn Facts",
+      "authors": [
+        "Daniel Christoph",
+        "Max Ploner",
+        "Patrick Haller",
+        "Alan Akbik"
+      ],
+      "published": "2025-06-20",
+      "updated": "2025-06-20",
+      "primary_category": "cs.CL",
+      "page_count": 18,
+      "abs_url": "https://arxiv.org/abs/2506.16912",
+      "bibtex_key": "christoph2025data"
+    },
+    {
+      "arxiv_id": "2309.02144",
+      "title": "Making Large Language Models Better Reasoners with Alignment",
+      "authors": [
+        "Peiyi Wang",
+        "Lei Li",
+        "Liang Chen",
+        "Feifan Song",
+        "Binghuai Lin",
+        "Yunbo Cao"
+      ],
+      "published": "2023-09-05",
+      "updated": "2023-09-05",
+      "primary_category": "cs.CL",
+      "page_count": 19,
+      "abs_url": "https://arxiv.org/abs/2309.02144",
+      "bibtex_key": "wang2023making"
+    },
+    {
+      "arxiv_id": "2606.19264",
+      "title": "Structured Inference with Large Language Gibbs",
+      "authors": [
+        "Sanghyeok Choi",
+        "Henry Gouk",
+        "Esmeralda S. Whitammer"
+      ],
+      "published": "2026-06-17",
+      "updated": "2026-09-02",
+      "primary_category": "cs.LG",
+      "page_count": 27,
+      "abs_url": "https://arxiv.org/abs/2606.19264",
+      "bibtex_key": "choi2026structured"
+    },
+    {
+      "arxiv_id": "2407.08029",
+      "title": "A Critical Review of Causal Reasoning Benchmarks for Large Language Models",
+      "authors": [
+        "Linying Yang",
+        "Vik Shirvaikar",
+        "Oscar Clivio",
+        "Fabian Falck"
+      ],
+      "published": "2024-07-10",
+      "updated": "2024-07-10",
+      "primary_category": "cs.LG",
+      "page_count": 7,
+      "abs_url": "https://arxiv.org/abs/2407.08029",
+      "bibtex_key": "yang2024critical"
+    },
+    {
+      "arxiv_id": "2402.12065",
+      "title": "WKVQuant: Quantizing Weight and Key/Value Cache for Large Language Models Gains More",
+      "authors": [
+        "Yuxuan Yue",
+        "Zhihang Yuan",
+        "Haojie Duanmu",
+        "Sifan Zhou",
+        "Jianlong Wu",
+        "Liqiang Nie"
+      ],
+      "published": "2024-02-19",
+      "updated": "2024-02-20",
+      "primary_category": "cs.LG",
+      "page_count": 13,
+      "abs_url": "https://arxiv.org/abs/2402.12065",
+      "bibtex_key": "yue2024wkvquant"
+    },
+    {
+      "arxiv_id": "2403.17811",
+      "title": "Are Compressed Language Models Less Subgroup Robust?",
+      "authors": [
+        "Leonidas Gee",
+        "Andrea Zugarini",
+        "Novi Quadrianto"
+      ],
+      "published": "2024-03-26",
+      "updated": "2024-03-26",
+      "primary_category": "cs.LG",
+      "page_count": 10,
+      "abs_url": "https://arxiv.org/abs/2403.17811",
+      "bibtex_key": "gee2024are"
+    },
+    {
+      "arxiv_id": "2312.12141",
+      "title": "Neuron-Level Knowledge Attribution in Large Language Models",
+      "authors": [
+        "Zeping Yu",
+        "Sophia Ananiadou"
+      ],
+      "published": "2023-12-19",
+      "updated": "2024-09-24",
+      "primary_category": "cs.CL",
+      "page_count": 14,
+      "abs_url": "https://arxiv.org/abs/2312.12141",
+      "bibtex_key": "yu2023neuron"
+    },
+    {
+      "arxiv_id": "2307.12114",
+      "title": "A Zero-shot and Few-shot Study of Instruction-Finetuned Large Language Models Applied to Clinical and Biomedical Tasks",
+      "authors": [
+        "Yanis Labrak",
+        "Mickael Rouvier",
+        "Richard Dufour"
+      ],
+      "published": "2023-07-22",
+      "updated": "2024-06-09",
+      "primary_category": "cs.CL",
+      "page_count": 19,
+      "abs_url": "https://arxiv.org/abs/2307.12114",
+      "bibtex_key": "labrak2023zero"
+    },
+    {
+      "arxiv_id": "2310.05189",
+      "title": "Factuality Challenges in the Era of Large Language Models",
+      "authors": [
+        "Isabelle Augenstein",
+        "Timothy Baldwin",
+        "Meeyoung Cha",
+        "Tanmoy Chakraborty",
+        "Giovanni Luca Ciampaglia",
+        "David Corney"
+      ],
+      "published": "2023-10-08",
+      "updated": "2023-10-10",
+      "primary_category": "cs.CL",
+      "page_count": 13,
+      "abs_url": "https://arxiv.org/abs/2310.05189",
+      "bibtex_key": "augenstein2023factuality"
+    },
+    {
+      "arxiv_id": "2409.02228",
+      "title": "Unforgettable Generalization in Language Models",
+      "authors": [
+        "Eric Zhang",
+        "Leshem Choshen",
+        "Jacob Andreas"
+      ],
+      "published": "2024-09-03",
+      "updated": "2026-08-05",
+      "primary_category": "cs.LG",
+      "page_count": 18,
+      "abs_url": "https://arxiv.org/abs/2409.02228",
+      "bibtex_key": "zhang2024unforgettable"
+    },
+    {
+      "arxiv_id": "2311.05741",
+      "title": "Efficiently Adapting Pretrained Language Models To New Languages",
+      "authors": [
+        "Zoltan Csaki",
+        "Pian Pawakapan",
+        "Urmish Thakker",
+        "Qiantong Xu"
+      ],
+      "published": "2023-11-09",
+      "updated": "2023-12-14",
+      "primary_category": "cs.CL",
+      "page_count": 13,
+      "abs_url": "https://arxiv.org/abs/2311.05741",
+      "bibtex_key": "csaki2023efficiently"
+    },
+    {
+      "arxiv_id": "2601.08844",
+      "title": "Emissions and Performance Trade-off Between Small and Large Language Models",
+      "authors": [
+        "Anandita Garg",
+        "Uma Gaba",
+        "Deepan Muthirayan",
+        "Anish Roy Chowdhury"
+      ],
+      "published": "2025-12-21",
+      "updated": "2025-12-21",
+      "primary_category": "cs.CL",
+      "page_count": 6,
+      "abs_url": "https://arxiv.org/abs/2601.08844",
+      "bibtex_key": "garg2025emissions"
+    },
+    {
+      "arxiv_id": "2606.21645",
+      "title": "Behavioral and Representational Evidence of Binomial Ordering Preferences in Large Language Models",
+      "authors": [
+        "Zhiqing Yang",
+        "Yilun Liu",
+        "Yunpu Ma",
+        "Volker Tresp",
+        "Hinrich Schütze"
+      ],
+      "published": "2026-06-19",
+      "updated": "2026-06-19",
+      "primary_category": "cs.CL",
+      "page_count": 18,
+      "abs_url": "https://arxiv.org/abs/2606.21645",
+      "bibtex_key": "yang2026behavioral"
+    },
+    {
+      "arxiv_id": "2409.11272",
+      "title": "LOLA -- An Open-Source Massively Multilingual Large Language Model",
+      "authors": [
+        "Nikit Srivastava",
+        "Denis Kuchelev",
+        "Tatiana Moteu Ngoli",
+        "Kshitij Shetty",
+        "Michael Röder",
+        "Hamada Zahera"
+      ],
+      "published": "2024-09-17",
+      "updated": "2025-02-02",
+      "primary_category": "cs.CL",
+      "page_count": 27,
+      "abs_url": "https://arxiv.org/abs/2409.11272",
+      "bibtex_key": "srivastava2024lola"
+    },
+    {
+      "arxiv_id": "2604.00086",
+      "title": "Hierarchical Pre-Training of Vision Encoders with Large Language Model",
+      "authors": [
+        "Eugene Lee",
+        "Ting-Yu Chang",
+        "Jui-Huang Tsai",
+        "Jiajie Diao",
+        "Chen-Yi Lee"
+      ],
+      "published": "2026-03-31",
+      "updated": "2026-08-03",
+      "primary_category": "cs.CV",
+      "page_count": 17,
+      "abs_url": "https://arxiv.org/abs/2604.00086",
+      "bibtex_key": "lee2026hierarchical"
+    },
+    {
+      "arxiv_id": "2407.04973",
+      "title": "LogicVista: Multimodal LLM Logical Reasoning Benchmark in Visual Contexts",
+      "authors": [
+        "Yijia Xiao",
+        "Edward Sun",
+        "Tianyu Liu",
+        "Wei Wang"
+      ],
+      "published": "2024-07-06",
+      "updated": "2024-07-06",
+      "primary_category": "cs.AI",
+      "page_count": 25,
+      "abs_url": "https://arxiv.org/abs/2407.04973",
+      "bibtex_key": "xiao2024logicvista"
+    },
+    {
+      "arxiv_id": "2511.20644",
+      "title": "Vision-Language Memory for Spatial Reasoning",
+      "authors": [
+        "Zuntao Liu",
+        "Yi Du",
+        "Taimeng Fu",
+        "Shaoshu Su",
+        "Cherie Ho",
+        "Chen Wang"
+      ],
+      "published": "2025-11-25",
+      "updated": "2026-07-09",
+      "primary_category": "cs.CV",
+      "page_count": 30,
+      "abs_url": "https://arxiv.org/abs/2511.20644",
+      "bibtex_key": "liu2025vision"
+    },
+    {
+      "arxiv_id": "2503.06749",
+      "title": "Vision-R1: Incentivizing Reasoning Capability in Multimodal Large Language Models",
+      "authors": [
+        "Wenxuan Huang",
+        "Bohan Jia",
+        "Zijie Zhai",
+        "Shaosheng Cao",
+        "Zheyu Ye",
+        "Fei Zhao"
+      ],
+      "published": "2025-03-09",
+      "updated": "2026-02-28",
+      "primary_category": "cs.CV",
+      "page_count": 19,
+      "abs_url": "https://arxiv.org/abs/2503.06749",
+      "bibtex_key": "huang2025vision"
+    },
+    {
+      "arxiv_id": "2508.19294",
+      "title": "Object Detection with Multimodal Large Vision-Language Models: An In-depth Review",
+      "authors": [
+        "Ranjan Sapkota",
+        "Manoj Karkee"
+      ],
+      "published": "2025-08-25",
+      "updated": "2025-09-30",
+      "primary_category": "cs.CV",
+      "page_count": 34,
+      "abs_url": "https://arxiv.org/abs/2508.19294",
+      "bibtex_key": "sapkota2025object"
+    },
+    {
+      "arxiv_id": "2609.40362",
+      "title": "Multimodal Flow: Unified Flow Modeling of Language and Vision in Embedding Spaces",
+      "authors": [
+        "Hongyuan Tao",
+        "Xinggang Wang",
+        "Lianghui Zhu",
+        "Yongkang Li",
+        "Yunchao Wei",
+        "Bin Feng"
+      ],
+      "published": "2026-09-30",
+      "updated": "2026-09-30",
+      "primary_category": "cs.CV",
+      "page_count": 18,
+      "abs_url": "https://arxiv.org/abs/2609.40362",
+      "bibtex_key": "tao2026multimodal"
+    },
+    {
+      "arxiv_id": "2506.11595",
+      "title": "EasyARC: Evaluating Vision Language Models on True Visual Reasoning",
+      "authors": [
+        "Mert Unsal",
+        "Aylin Akkus"
+      ],
+      "published": "2025-06-13",
+      "updated": "2025-06-13",
+      "primary_category": "cs.CV",
+      "page_count": 10,
+      "abs_url": "https://arxiv.org/abs/2506.11595",
+      "bibtex_key": "unsal2025easyarc"
+    },
+    {
+      "arxiv_id": "2504.09480",
+      "title": "Vision-Language Model for Object Detection and Segmentation: A Review and Evaluation",
+      "authors": [
+        "Yongchao Feng",
+        "Yajie Liu",
+        "Shuai Yang",
+        "Wenrui Cai",
+        "Jinqing Zhang",
+        "Qiqi Zhan"
+      ],
+      "published": "2025-04-13",
+      "updated": "2025-04-13",
+      "primary_category": "cs.CV",
+      "page_count": 32,
+      "abs_url": "https://arxiv.org/abs/2504.09480",
+      "bibtex_key": "feng2025vision"
+    },
+    {
+      "arxiv_id": "2608.17095",
+      "title": "Inference-Time Attention Steering for Vision-Language-Action Driving Models",
+      "authors": [
+        "Darshan Nagendra Prasad",
+        "Lars Ullrich",
+        "Knut Graichen"
+      ],
+      "published": "2026-08-17",
+      "updated": "2026-08-17",
+      "primary_category": "cs.CV",
+      "page_count": 15,
+      "abs_url": "https://arxiv.org/abs/2608.17095",
+      "bibtex_key": "prasad2026inference"
+    },
+    {
+      "arxiv_id": "2406.04780",
+      "title": "Software Engineering for Collective Cyber-Physical Ecosystems",
+      "authors": [
+        "Roberto Casadei",
+        "Gianluca Aguzzi",
+        "Giorgio Audrito",
+        "Ferruccio Damiani",
+        "Danilo Pianini",
+        "Giordano Scarso"
+      ],
+      "published": "2024-06-07",
+      "updated": "2024-06-07",
+      "primary_category": "cs.SE",
+      "page_count": 12,
+      "abs_url": "https://arxiv.org/abs/2406.04780",
+      "bibtex_key": "casadei2024software"
+    },
+    {
+      "arxiv_id": "2501.03569",
+      "title": "What Does a Software Engineer Look Like? Exploring Societal Stereotypes in LLMs",
+      "authors": [
+        "Muneera Bano",
+        "Hashini Gunatilake",
+        "Rashina Hoda"
+      ],
+      "published": "2025-01-07",
+      "updated": "2025-01-07",
+      "primary_category": "cs.SE",
+      "page_count": 12,
+      "abs_url": "https://arxiv.org/abs/2501.03569",
+      "bibtex_key": "bano2025what"
+    },
+    {
+      "arxiv_id": "2612.13801",
+      "title": "MiniMax Code: Harness Engineering for Agent Efficiency",
+      "authors": [
+        "MiniMax Code",
+        ":",
+        "Bowen Mao",
+        "Canyu Cai",
+        "Chenhao Zhang",
+        "Chunfu Zhou"
+      ],
+      "published": "2026-12-08",
+      "updated": "2026-12-08",
+      "primary_category": "cs.SE",
+      "page_count": 53,
+      "abs_url": "https://arxiv.org/abs/2612.13801",
+      "bibtex_key": "code2026minimax"
+    },
+    {
+      "arxiv_id": "2408.05331",
+      "title": "Automated flakiness detection in quantum software bug reports",
+      "authors": [
+        "Lei Zhang",
+        "Andriy Miranskyy"
+      ],
+      "published": "2024-08-09",
+      "updated": "2024-08-09",
+      "primary_category": "cs.SE",
+      "page_count": 3,
+      "abs_url": "https://arxiv.org/abs/2408.05331",
+      "bibtex_key": "zhang2024automated"
+    },
+    {
+      "arxiv_id": "2602.04830",
+      "title": "When Code Becomes Abundant: Redefining Software Engineering Around Orchestration and Verification",
+      "authors": [
+        "Karina Kohl",
+        "Luigi Carro"
+      ],
+      "published": "2026-02-04",
+      "updated": "2026-02-04",
+      "primary_category": "cs.SE",
+      "page_count": 4,
+      "abs_url": "https://arxiv.org/abs/2602.04830",
+      "bibtex_key": "kohl2026when"
+    },
+    {
+      "arxiv_id": "2602.08015",
+      "title": "Bridging the Gap: Adapting Evidence to Decision Frameworks to support the link between Software Engineering academia and industry",
+      "authors": [
+        "Patricia G. F. Matsubara",
+        "Tayana Conte"
+      ],
+      "published": "2026-02-08",
+      "updated": "2026-02-08",
+      "primary_category": "cs.SE",
+      "page_count": 5,
+      "abs_url": "https://arxiv.org/abs/2602.08015",
+      "bibtex_key": "matsubara2026bridging"
+    },
+    {
+      "arxiv_id": "2606.24689",
+      "title": "Automated Summarization of Software Documents: An LLM-based Multi-Agent Approach",
+      "authors": [
+        "Duc S. H. Nguyen",
+        "Minh T. Nguyen",
+        "Phuong T. Nguyen",
+        "Juri Di Rocco",
+        "Davide Di Ruscio"
+      ],
+      "published": "2026-06-23",
+      "updated": "2026-06-23",
+      "primary_category": "cs.SE",
+      "page_count": 37,
+      "abs_url": "https://arxiv.org/abs/2606.24689",
+      "bibtex_key": "nguyen2026automated"
+    },
+    {
+      "arxiv_id": "2505.14220",
+      "title": "A Mosaic of Perspectives: Understanding Ownership in Software Engineering",
+      "authors": [
+        "Tomi Suomi",
+        "Petri Ihantola",
+        "Tommi Mikkonen",
+        "Niko Mäkitalo"
+      ],
+      "published": "2025-05-20",
+      "updated": "2025-06-02",
+      "primary_category": "cs.SE",
+      "page_count": 8,
+      "abs_url": "https://arxiv.org/abs/2505.14220",
+      "bibtex_key": "suomi2025mosaic"
+    },
+    {
+      "arxiv_id": "2612.01884",
+      "title": "A Causal Loop Diagram supporting tool to bridge System Thinking and Software Engineering",
+      "authors": [
+        "Thiago Felippe Neitzke Lahass",
+        "Júlia de Souza Borges",
+        "Amanda B. Apolinário",
+        "Paulo Sérgio dos Santos Júnior",
+        "Monalessa P. Barcellos"
+      ],
+      "published": "2026-12-01",
+      "updated": "2026-12-01",
+      "primary_category": "cs.SE",
+      "page_count": 19,
+      "abs_url": "https://arxiv.org/abs/2612.01884",
+      "bibtex_key": "lahass2026causal"
+    },
+    {
+      "arxiv_id": "2407.08176",
+      "title": "Foundation Model Engineering: Engineering Foundation Models Just as Engineering Software",
+      "authors": [
+        "Dezhi Ran",
+        "Mengzhou Wu",
+        "Wei Yang",
+        "Tao Xie"
+      ],
+      "published": "2024-07-11",
+      "updated": "2024-07-11",
+      "primary_category": "cs.SE",
+      "page_count": 10,
+      "abs_url": "https://arxiv.org/abs/2407.08176",
+      "bibtex_key": "ran2024foundation"
+    },
+    {
+      "arxiv_id": "2611.21623",
+      "title": "The Software Engineering Factory: Engineering Accountability and Control in the Age of Abundant Code",
+      "authors": [
+        "Ahmed E. Hassan",
+        "Zhe Chen",
+        "Amr E. Mohamed",
+        "Keheliya Gallaba",
+        "Daniel German",
+        "Waleed Kadous"
+      ],
+      "published": "2026-09-11",
+      "updated": "2026-09-11",
+      "primary_category": "cs.SE",
+      "page_count": 27,
+      "abs_url": "https://arxiv.org/abs/2611.21623",
+      "bibtex_key": "hassan2026software"
+    },
+    {
+      "arxiv_id": "1904.11164",
+      "title": "PHANTOM: Curating GitHub for engineered software projects using time-series clustering",
+      "authors": [
+        "Peter Pickerill",
+        "Heiko Joshua Jungen",
+        "Miroslaw Ochodek",
+        "Miroslaw Staron"
+      ],
+      "published": "2019-04-25",
+      "updated": "2020-06-30",
+      "primary_category": "cs.SE",
+      "page_count": 33,
+      "abs_url": "https://arxiv.org/abs/1904.11164",
+      "bibtex_key": "pickerill2019phantom"
+    },
+    {
+      "arxiv_id": "2108.06279",
+      "title": "On Single and Multiple Representations in Dense Passage Retrieval",
+      "authors": [
+        "Craig Macdonald",
+        "Nicola Tonellotto",
+        "Iadh Ounis"
+      ],
+      "published": "2021-08-13",
+      "updated": "2021-08-19",
+      "primary_category": "cs.IR",
+      "page_count": 11,
+      "abs_url": "https://arxiv.org/abs/2108.06279",
+      "bibtex_key": "macdonald2021single"
+    },
+    {
+      "arxiv_id": "1407.5416",
+      "title": "Privacy-Preserving Important Passage Retrieval",
+      "authors": [
+        "Luis Marujo",
+        "José Portêlo",
+        "David Martins de Matos",
+        "João P. Neto",
+        "Anatole Gershman",
+        "Jaime Carbonell"
+      ],
+      "published": "2014-07-21",
+      "updated": "2014-07-21",
+      "primary_category": "cs.IR",
+      "page_count": 6,
+      "abs_url": "https://arxiv.org/abs/1407.5416",
+      "bibtex_key": "marujo2014privacy"
+    },
+    {
+      "arxiv_id": "2504.05181",
+      "title": "Lightweight and Direct Document Relevance Optimization for Generative Information Retrieval",
+      "authors": [
+        "Kidist Amde Mekonnen",
+        "Yubao Tang",
+        "Maarten de Rijke"
+      ],
+      "published": "2025-04-07",
+      "updated": "2025-04-24",
+      "primary_category": "cs.IR",
+      "page_count": 12,
+      "abs_url": "https://arxiv.org/abs/2504.05181",
+      "bibtex_key": "mekonnen2025lightweight"
+    },
+    {
+      "arxiv_id": "1811.08772",
+      "title": "Overcoming low-utility facets for complex answer retrieval",
+      "authors": [
+        "Sean MacAvaney",
+        "Andrew Yates",
+        "Arman Cohan",
+        "Luca Soldaini",
+        "Kai Hui",
+        "Nazli Goharian"
+      ],
+      "published": "2018-11-21",
+      "updated": "2018-11-21",
+      "primary_category": "cs.IR",
+      "page_count": 23,
+      "abs_url": "https://arxiv.org/abs/1811.08772",
+      "bibtex_key": "macavaney2018overcoming"
+    },
+    {
+      "arxiv_id": "2210.15133",
+      "title": "Retrieval Oriented Masking Pre-training Language Model for Dense Passage Retrieval",
+      "authors": [
+        "Dingkun Long",
+        "Yanzhao Zhang",
+        "Guangwei Xu",
+        "Pengjun Xie"
+      ],
+      "published": "2022-10-27",
+      "updated": "2022-10-27",
+      "primary_category": "cs.CL",
+      "page_count": 7,
+      "abs_url": "https://arxiv.org/abs/2210.15133",
+      "bibtex_key": "long2022retrieval"
+    },
+    {
+      "arxiv_id": "2301.05508",
+      "title": "Do the Findings of Document and Passage Retrieval Generalize to the Retrieval of Responses for Dialogues?",
+      "authors": [
+        "Gustavo Penha",
+        "Claudia Hauff"
+      ],
+      "published": "2023-01-13",
+      "updated": "2023-01-13",
+      "primary_category": "cs.IR",
+      "page_count": 17,
+      "abs_url": "https://arxiv.org/abs/2301.05508",
+      "bibtex_key": "penha2023do"
+    },
+    {
+      "arxiv_id": "2403.13468",
+      "title": "DESIRE-ME: Domain-Enhanced Supervised Information REtrieval using Mixture-of-Experts",
+      "authors": [
+        "Pranav Kasela",
+        "Gabriella Pasi",
+        "Raffaele Perego",
+        "Nicola Tonellotto"
+      ],
+      "published": "2024-03-20",
+      "updated": "2024-03-20",
+      "primary_category": "cs.IR",
+      "page_count": 16,
+      "abs_url": "https://arxiv.org/abs/2403.13468",
+      "bibtex_key": "kasela2024desire"
+    },
+    {
+      "arxiv_id": "1606.06137",
+      "title": "LSTM-Based Predictions for Proactive Information Retrieval",
+      "authors": [
+        "Petri Luukkonen",
+        "Markus Koskela",
+        "Patrik Floréen"
+      ],
+      "published": "2016-06-20",
+      "updated": "2016-06-20",
+      "primary_category": "cs.IR",
+      "page_count": 6,
+      "abs_url": "https://arxiv.org/abs/1606.06137",
+      "bibtex_key": "luukkonen2016lstm"
+    },
+    {
+      "arxiv_id": "2112.05662",
+      "title": "Match Your Words! A Study of Lexical Matching in Neural Information Retrieval",
+      "authors": [
+        "Thibault Formal",
+        "Benjamin Piwowarski",
+        "Stéphane Clinchant"
+      ],
+      "published": "2021-12-10",
+      "updated": "2021-12-13",
+      "primary_category": "cs.IR",
+      "page_count": 8,
+      "abs_url": "https://arxiv.org/abs/2112.05662",
+      "bibtex_key": "formal2021match"
+    },
+    {
+      "arxiv_id": "1606.07660",
+      "title": "Deep Learning Relevance: Creating Relevant Information (as Opposed to Retrieving it)",
+      "authors": [
+        "Christina Lioma",
+        "Birger Larsen",
+        "Casper Petersen",
+        "Jakob Grue Simonsen"
+      ],
+      "published": "2016-06-24",
+      "updated": "2016-06-27",
+      "primary_category": "cs.IR",
+      "page_count": 6,
+      "abs_url": "https://arxiv.org/abs/1606.07660",
+      "bibtex_key": "lioma2016deep"
+    },
+    {
+      "arxiv_id": "2406.18960",
+      "title": "A Surprisingly Simple yet Effective Multi-Query Rewriting Method for Conversational Passage Retrieval",
+      "authors": [
+        "Ivica Kostric",
+        "Krisztian Balog"
+      ],
+      "published": "2024-06-27",
+      "updated": "2024-06-27",
+      "primary_category": "cs.IR",
+      "page_count": 5,
+      "abs_url": "https://arxiv.org/abs/2406.18960",
+      "bibtex_key": "kostric2024surprisingly"
+    },
+    {
+      "arxiv_id": "1601.04605",
+      "title": "Dynamic Information Retrieval: Theoretical Framework and Application",
+      "authors": [
+        "Marc Sloan",
+        "Jun Wang"
+      ],
+      "published": "2016-01-18",
+      "updated": "2016-01-18",
+      "primary_category": "cs.IR",
+      "page_count": 10,
+      "abs_url": "https://arxiv.org/abs/1601.04605",
+      "bibtex_key": "sloan2016dynamic"
+    },
+    {
+      "arxiv_id": "2102.11903",
+      "title": "Neural ranking models for document retrieval",
+      "authors": [
+        "Mohamed Trabelsi",
+        "Zhiyu Chen",
+        "Brian D. Davison",
+        "Jeff Heflin"
+      ],
+      "published": "2021-02-23",
+      "updated": "2021-11-02",
+      "primary_category": "cs.IR",
+      "page_count": 45,
+      "abs_url": "https://arxiv.org/abs/2102.11903",
+      "bibtex_key": "trabelsi2021neural"
+    },
+    {
+      "arxiv_id": "1501.02646",
+      "title": "Bibliometric-enhanced Information Retrieval: 2nd International BIR Workshop",
+      "authors": [
+        "Philipp Mayr",
+        "Ingo Frommholz",
+        "Andrea Scharnhorst",
+        "Peter Mutschke"
+      ],
+      "published": "2015-01-12",
+      "updated": "2015-01-12",
+      "primary_category": "cs.IR",
+      "page_count": 4,
+      "abs_url": "https://arxiv.org/abs/1501.02646",
+      "bibtex_key": "mayr2015bibliometric"
     }
   ],
   "citation_grounding_cases": [
     {
-      "id": "cg_01_clean_grounded",
-      "description": "全部引用均在证据池内且含页码锚点",
-      "known_arxiv_ids": ["1706.03762", "2210.03629"],
-      "report_text": "Transformer [arXiv:1706.03762] [P3] 采用多头注意力；ReAct [arXiv:2210.03629] [P2] 融合推理与行动。",
+      "id": "cg_clean_001",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "1706.03762",
+        "2306.13549"
+      ],
+      "paper_page_counts": {
+        "1706.03762": 15,
+        "2306.13549": 18
+      },
+      "strict_scope": true,
+      "report_text": "Vaswani et al. (2017) [arXiv:1706.03762] [P3] 提出了核心方法，并与后续工作 [arXiv:2306.13549] [P1] 进行了系统对比。",
       "expected_status": "verified",
-      "expected_grounding_rate": 1.0,
-      "expected_unverified_count": 0
+      "expected_issue": null
     },
     {
-      "id": "cg_02_mixed_hallucination",
-      "description": "混入 1 个未检索过的伪造 arXiv ID",
-      "known_arxiv_ids": ["2210.03629"],
-      "report_text": "ReAct [arXiv:2210.03629] [P4] 在 HotpotQA 上显著优于伪造基线 [arXiv:9999.12345]。",
-      "expected_status": "warning",
-      "expected_grounding_rate": 0.5,
-      "expected_unverified_count": 1
-    },
-    {
-      "id": "cg_03_all_hallucinated",
-      "description": "全部引用均为模型幻觉编造 ID",
-      "known_arxiv_ids": ["1706.03762"],
-      "report_text": "研究表明 [arXiv:9876.54321] 与 [arXiv:9999.00001] 取得 SOTA。",
-      "expected_status": "warning",
-      "expected_grounding_rate": 0.0,
-      "expected_unverified_count": 2
-    },
-    {
-      "id": "cg_04_local_pdf_page_anchors",
-      "description": "本地 PDF 无 arXiv ID 但带页码锚点",
-      "known_arxiv_ids": [],
-      "report_text": "核心架构见图 2 [P3]，消融实验见表 4 [P7]。",
+      "id": "cg_clean_002",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2210.03629",
+        "2506.16912"
+      ],
+      "paper_page_counts": {
+        "2210.03629": 33,
+        "2506.16912": 18
+      },
+      "strict_scope": true,
+      "report_text": "Yao et al. (2022) [arXiv:2210.03629] [P3] 提出了核心方法，并与后续工作 [arXiv:2506.16912] [P1] 进行了系统对比。",
       "expected_status": "verified",
-      "expected_grounding_rate": 1.0,
-      "expected_unverified_count": 0
+      "expected_issue": null
     },
     {
-      "id": "cg_05_uncited_draft",
-      "description": "无任何引用与页码标注的空泛报告",
-      "known_arxiv_ids": ["1706.03762"],
-      "report_text": "大语言模型在自然语言处理领域取得了广泛进展，未来前景广阔。",
+      "id": "cg_clean_003",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2305.10601",
+        "2309.02144"
+      ],
+      "paper_page_counts": {
+        "2305.10601": 14,
+        "2309.02144": 19
+      },
+      "strict_scope": true,
+      "report_text": "Yao et al. (2023) [arXiv:2305.10601] [P3] 提出了核心方法，并与后续工作 [arXiv:2309.02144] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_004",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2005.11401",
+        "2606.19264"
+      ],
+      "paper_page_counts": {
+        "2005.11401": 19,
+        "2606.19264": 27
+      },
+      "strict_scope": true,
+      "report_text": "Lewis et al. (2020) [arXiv:2005.11401] [P3] 提出了核心方法，并与后续工作 [arXiv:2606.19264] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_005",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2310.06825",
+        "2407.08029"
+      ],
+      "paper_page_counts": {
+        "2310.06825": 9,
+        "2407.08029": 7
+      },
+      "strict_scope": true,
+      "report_text": "Jiang et al. (2023) [arXiv:2310.06825] [P3] 提出了核心方法，并与后续工作 [arXiv:2407.08029] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_006",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2606.20023",
+        "2402.12065"
+      ],
+      "paper_page_counts": {
+        "2606.20023": 20,
+        "2402.12065": 13
+      },
+      "strict_scope": true,
+      "report_text": "Yang et al. (2026) [arXiv:2606.20023] [P3] 提出了核心方法，并与后续工作 [arXiv:2402.12065] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_007",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2401.07324",
+        "2403.17811"
+      ],
+      "paper_page_counts": {
+        "2401.07324": 21,
+        "2403.17811": 10
+      },
+      "strict_scope": true,
+      "report_text": "Shen et al. (2024) [arXiv:2401.07324] [P3] 提出了核心方法，并与后续工作 [arXiv:2403.17811] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_008",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2411.16313",
+        "2312.12141"
+      ],
+      "paper_page_counts": {
+        "2411.16313": 16,
+        "2312.12141": 14
+      },
+      "strict_scope": true,
+      "report_text": "Wu et al. (2024) [arXiv:2411.16313] [P3] 提出了核心方法，并与后续工作 [arXiv:2312.12141] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_009",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "1503.07220",
+        "2307.12114"
+      ],
+      "paper_page_counts": {
+        "1503.07220": 12,
+        "2307.12114": 19
+      },
+      "strict_scope": true,
+      "report_text": "Sonu et al. (2015) [arXiv:1503.07220] [P3] 提出了核心方法，并与后续工作 [arXiv:2307.12114] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_010",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2611.36134",
+        "2310.05189"
+      ],
+      "paper_page_counts": {
+        "2611.36134": 6,
+        "2310.05189": 13
+      },
+      "strict_scope": true,
+      "report_text": "Cao et al. (2026) [arXiv:2611.36134] [P3] 提出了核心方法，并与后续工作 [arXiv:2310.05189] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_011",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2502.09809",
+        "2409.02228"
+      ],
+      "paper_page_counts": {
+        "2502.09809": 5,
+        "2409.02228": 18
+      },
+      "strict_scope": true,
+      "report_text": "Chen et al. (2025) [arXiv:2502.09809] [P3] 提出了核心方法，并与后续工作 [arXiv:2409.02228] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_012",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2608.02650",
+        "2311.05741"
+      ],
+      "paper_page_counts": {
+        "2608.02650": 10,
+        "2311.05741": 13
+      },
+      "strict_scope": true,
+      "report_text": "Zhai et al. (2026) [arXiv:2608.02650] [P3] 提出了核心方法，并与后续工作 [arXiv:2311.05741] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_013",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2605.18805",
+        "2601.08844"
+      ],
+      "paper_page_counts": {
+        "2605.18805": 24,
+        "2601.08844": 6
+      },
+      "strict_scope": true,
+      "report_text": "Aouali et al. (2026) [arXiv:2605.18805] [P3] 提出了核心方法，并与后续工作 [arXiv:2601.08844] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_014",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2512.24957",
+        "2606.21645"
+      ],
+      "paper_page_counts": {
+        "2512.24957": 28,
+        "2606.21645": 18
+      },
+      "strict_scope": true,
+      "report_text": "Team et al. (2025) [arXiv:2512.24957] [P3] 提出了核心方法，并与后续工作 [arXiv:2606.21645] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_015",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2306.07353",
+        "2409.11272"
+      ],
+      "paper_page_counts": {
+        "2306.07353": 5,
+        "2409.11272": 27
+      },
+      "strict_scope": true,
+      "report_text": "Pellier et al. (2023) [arXiv:2306.07353] [P3] 提出了核心方法，并与后续工作 [arXiv:2409.11272] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_016",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2011.01774",
+        "2604.00086"
+      ],
+      "paper_page_counts": {
+        "2011.01774": 9,
+        "2604.00086": 17
+      },
+      "strict_scope": true,
+      "report_text": "Friedman et al. (2020) [arXiv:2011.01774] [P3] 提出了核心方法，并与后续工作 [arXiv:2604.00086] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_017",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2611.28341",
+        "2407.04973"
+      ],
+      "paper_page_counts": {
+        "2611.28341": 12,
+        "2407.04973": 25
+      },
+      "strict_scope": true,
+      "report_text": "Kaynar et al. (2026) [arXiv:2611.28341] [P3] 提出了核心方法，并与后续工作 [arXiv:2407.04973] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_018",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2508.08322",
+        "2511.20644"
+      ],
+      "paper_page_counts": {
+        "2508.08322": 13,
+        "2511.20644": 30
+      },
+      "strict_scope": true,
+      "report_text": "Haseeb et al. (2025) [arXiv:2508.08322] [P3] 提出了核心方法，并与后续工作 [arXiv:2511.20644] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_019",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2610.15884",
+        "2503.06749"
+      ],
+      "paper_page_counts": {
+        "2610.15884": 19,
+        "2503.06749": 19
+      },
+      "strict_scope": true,
+      "report_text": "Liu et al. (2026) [arXiv:2610.15884] [P3] 提出了核心方法，并与后续工作 [arXiv:2503.06749] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_020",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2609.21267",
+        "2508.19294"
+      ],
+      "paper_page_counts": {
+        "2609.21267": 28,
+        "2508.19294": 34
+      },
+      "strict_scope": true,
+      "report_text": "She et al. (2026) [arXiv:2609.21267] [P3] 提出了核心方法，并与后续工作 [arXiv:2508.19294] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_021",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2603.12740",
+        "2609.40362"
+      ],
+      "paper_page_counts": {
+        "2603.12740": 23,
+        "2609.40362": 18
+      },
+      "strict_scope": true,
+      "report_text": "Yang et al. (2026) [arXiv:2603.12740] [P3] 提出了核心方法，并与后续工作 [arXiv:2609.40362] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_022",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2606.22388",
+        "2506.11595"
+      ],
+      "paper_page_counts": {
+        "2606.22388": 52,
+        "2506.11595": 10
+      },
+      "strict_scope": true,
+      "report_text": "Liu et al. (2026) [arXiv:2606.22388] [P3] 提出了核心方法，并与后续工作 [arXiv:2506.11595] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_023",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2011.09705",
+        "2504.09480"
+      ],
+      "paper_page_counts": {
+        "2011.09705": 8,
+        "2504.09480": 32
+      },
+      "strict_scope": true,
+      "report_text": "Eifler et al. (2020) [arXiv:2011.09705] [P3] 提出了核心方法，并与后续工作 [arXiv:2504.09480] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_024",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2606.09027",
+        "2608.17095"
+      ],
+      "paper_page_counts": {
+        "2606.09027": 11,
+        "2608.17095": 15
+      },
+      "strict_scope": true,
+      "report_text": "Chen et al. (2026) [arXiv:2606.09027] [P3] 提出了核心方法，并与后续工作 [arXiv:2608.17095] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_025",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2405.04215",
+        "2406.04780"
+      ],
+      "paper_page_counts": {
+        "2405.04215": 10,
+        "2406.04780": 12
+      },
+      "strict_scope": true,
+      "report_text": "Gestrin et al. (2024) [arXiv:2405.04215] [P3] 提出了核心方法，并与后续工作 [arXiv:2406.04780] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_026",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2309.15217",
+        "2501.03569"
+      ],
+      "paper_page_counts": {
+        "2309.15217": 8,
+        "2501.03569": 12
+      },
+      "strict_scope": true,
+      "report_text": "Es et al. (2023) [arXiv:2309.15217] [P3] 提出了核心方法，并与后续工作 [arXiv:2501.03569] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_027",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2411.18583",
+        "2612.13801"
+      ],
+      "paper_page_counts": {
+        "2411.18583": 6,
+        "2612.13801": 53
+      },
+      "strict_scope": true,
+      "report_text": "Ali et al. (2024) [arXiv:2411.18583] [P3] 提出了核心方法，并与后续工作 [arXiv:2612.13801] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_028",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2402.12317",
+        "2408.05331"
+      ],
+      "paper_page_counts": {
+        "2402.12317": 16,
+        "2408.05331": 3
+      },
+      "strict_scope": true,
+      "report_text": "Su et al. (2024) [arXiv:2402.12317] [P3] 提出了核心方法，并与后续工作 [arXiv:2408.05331] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_029",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2502.00306",
+        "2602.04830"
+      ],
+      "paper_page_counts": {
+        "2502.00306": 27,
+        "2602.04830": 4
+      },
+      "strict_scope": true,
+      "report_text": "Naseh et al. (2025) [arXiv:2502.00306] [P3] 提出了核心方法，并与后续工作 [arXiv:2602.04830] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_030",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2507.23334",
+        "2602.08015"
+      ],
+      "paper_page_counts": {
+        "2507.23334": 8,
+        "2602.08015": 5
+      },
+      "strict_scope": true,
+      "report_text": "Kwon et al. (2025) [arXiv:2507.23334] [P3] 提出了核心方法，并与后续工作 [arXiv:2602.08015] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_031",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2504.19754",
+        "2606.24689"
+      ],
+      "paper_page_counts": {
+        "2504.19754": 15,
+        "2606.24689": 37
+      },
+      "strict_scope": true,
+      "report_text": "Merola et al. (2025) [arXiv:2504.19754] [P3] 提出了核心方法，并与后续工作 [arXiv:2606.24689] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_032",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2510.22344",
+        "2505.14220"
+      ],
+      "paper_page_counts": {
+        "2510.22344": 30,
+        "2505.14220": 8
+      },
+      "strict_scope": true,
+      "report_text": "Asl et al. (2025) [arXiv:2510.22344] [P3] 提出了核心方法，并与后续工作 [arXiv:2505.14220] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_033",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2601.11863",
+        "2612.01884"
+      ],
+      "paper_page_counts": {
+        "2601.11863": 15,
+        "2612.01884": 19
+      },
+      "strict_scope": true,
+      "report_text": "Yousuf et al. (2026) [arXiv:2601.11863] [P3] 提出了核心方法，并与后续工作 [arXiv:2612.01884] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_034",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2609.31660",
+        "2407.08176"
+      ],
+      "paper_page_counts": {
+        "2609.31660": 17,
+        "2407.08176": 10
+      },
+      "strict_scope": true,
+      "report_text": "Singh et al. (2026) [arXiv:2609.31660] [P3] 提出了核心方法，并与后续工作 [arXiv:2407.08176] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_035",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2501.17397",
+        "2611.21623"
+      ],
+      "paper_page_counts": {
+        "2501.17397": 8,
+        "2611.21623": 27
+      },
+      "strict_scope": true,
+      "report_text": "Maity et al. (2025) [arXiv:2501.17397] [P3] 提出了核心方法，并与后续工作 [arXiv:2611.21623] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_036",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2404.07220",
+        "1904.11164"
+      ],
+      "paper_page_counts": {
+        "2404.07220": 7,
+        "1904.11164": 33
+      },
+      "strict_scope": true,
+      "report_text": "Sawarkar et al. (2024) [arXiv:2404.07220] [P3] 提出了核心方法，并与后续工作 [arXiv:1904.11164] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_037",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2606.28358",
+        "2108.06279"
+      ],
+      "paper_page_counts": {
+        "2606.28358": 18,
+        "2108.06279": 11
+      },
+      "strict_scope": true,
+      "report_text": "Dort et al. (2026) [arXiv:2606.28358] [P3] 提出了核心方法，并与后续工作 [arXiv:2108.06279] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_038",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2503.16581",
+        "1407.5416"
+      ],
+      "paper_page_counts": {
+        "2503.16581": 11,
+        "1407.5416": 6
+      },
+      "strict_scope": true,
+      "report_text": "Khalila et al. (2025) [arXiv:2503.16581] [P3] 提出了核心方法，并与后续工作 [arXiv:1407.5416] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_039",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2404.14464",
+        "2504.05181"
+      ],
+      "paper_page_counts": {
+        "2404.14464": 17,
+        "2504.05181": 12
+      },
+      "strict_scope": true,
+      "report_text": "Jiapeng et al. (2024) [arXiv:2404.14464] [P3] 提出了核心方法，并与后续工作 [arXiv:2504.05181] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_040",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2604.23396",
+        "1811.08772"
+      ],
+      "paper_page_counts": {
+        "2604.23396": 12,
+        "1811.08772": 23
+      },
+      "strict_scope": true,
+      "report_text": "Mekonnen et al. (2026) [arXiv:2604.23396] [P3] 提出了核心方法，并与后续工作 [arXiv:1811.08772] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_041",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2207.03030",
+        "2210.15133"
+      ],
+      "paper_page_counts": {
+        "2207.03030": 7,
+        "2210.15133": 7
+      },
+      "strict_scope": true,
+      "report_text": "tter et al. (2022) [arXiv:2207.03030] [P3] 提出了核心方法，并与后续工作 [arXiv:2210.15133] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_042",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2507.06956",
+        "2301.05508"
+      ],
+      "paper_page_counts": {
+        "2507.06956": 19,
+        "2301.05508": 17
+      },
+      "strict_scope": true,
+      "report_text": "in et al. (2025) [arXiv:2507.06956] [P3] 提出了核心方法，并与后续工作 [arXiv:2301.05508] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_043",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2610.26938",
+        "2403.13468"
+      ],
+      "paper_page_counts": {
+        "2610.26938": 10,
+        "2403.13468": 16
+      },
+      "strict_scope": true,
+      "report_text": "Ruparel et al. (2026) [arXiv:2610.26938] [P3] 提出了核心方法，并与后续工作 [arXiv:2403.13468] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_044",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2607.28282",
+        "1606.06137"
+      ],
+      "paper_page_counts": {
+        "2607.28282": 17,
+        "1606.06137": 6
+      },
+      "strict_scope": true,
+      "report_text": "Braun et al. (2026) [arXiv:2607.28282] [P3] 提出了核心方法，并与后续工作 [arXiv:1606.06137] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_045",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2405.20245",
+        "2112.05662"
+      ],
+      "paper_page_counts": {
+        "2405.20245": 4,
+        "2112.05662": 8
+      },
+      "strict_scope": true,
+      "report_text": "Cesista et al. (2024) [arXiv:2405.20245] [P3] 提出了核心方法，并与后续工作 [arXiv:2112.05662] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_046",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2603.21389",
+        "1606.07660"
+      ],
+      "paper_page_counts": {
+        "2603.21389": 10,
+        "1606.07660": 6
+      },
+      "strict_scope": true,
+      "report_text": "Cao et al. (2026) [arXiv:2603.21389] [P3] 提出了核心方法，并与后续工作 [arXiv:1606.07660] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_047",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2310.00034",
+        "2406.18960"
+      ],
+      "paper_page_counts": {
+        "2310.00034": 13,
+        "2406.18960": 5
+      },
+      "strict_scope": true,
+      "report_text": "Shang et al. (2023) [arXiv:2310.00034] [P3] 提出了核心方法，并与后续工作 [arXiv:2406.18960] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_048",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2402.14800",
+        "1601.04605"
+      ],
+      "paper_page_counts": {
+        "2402.14800": 14,
+        "1601.04605": 10
+      },
+      "strict_scope": true,
+      "report_text": "Lu et al. (2024) [arXiv:2402.14800] [P3] 提出了核心方法，并与后续工作 [arXiv:1601.04605] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_049",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2503.21676",
+        "2102.11903"
+      ],
+      "paper_page_counts": {
+        "2503.21676": 41,
+        "2102.11903": 45
+      },
+      "strict_scope": true,
+      "report_text": "Zucchet et al. (2025) [arXiv:2503.21676] [P3] 提出了核心方法，并与后续工作 [arXiv:2102.11903] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_clean_050",
+      "category": "clean_grounded",
+      "known_arxiv_ids": [
+        "2308.16149",
+        "1501.02646"
+      ],
+      "paper_page_counts": {
+        "2308.16149": 50,
+        "1501.02646": 4
+      },
+      "strict_scope": true,
+      "report_text": "Sengupta et al. (2023) [arXiv:2308.16149] [P3] 提出了核心方法，并与后续工作 [arXiv:1501.02646] [P1] 进行了系统对比。",
+      "expected_status": "verified",
+      "expected_issue": null
+    },
+    {
+      "id": "cg_fabricated_001",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "1706.03762"
+      ],
+      "paper_page_counts": {
+        "1706.03762": 15
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:1706.03762] [P2]，并在消融中引用了虚构工作 [arXiv:9513.10000]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_002",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2210.03629"
+      ],
+      "paper_page_counts": {
+        "2210.03629": 33
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9614.10017] 与 [arXiv:9999.20001] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_003",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2305.10601"
+      ],
+      "paper_page_counts": {
+        "2305.10601": 14
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2305.10601] [P2]，并在消融中引用了虚构工作 [arXiv:9715.10034]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_004",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2005.11401"
+      ],
+      "paper_page_counts": {
+        "2005.11401": 19
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9816.10051] 与 [arXiv:9999.20003] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_005",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2310.06825"
+      ],
+      "paper_page_counts": {
+        "2310.06825": 9
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2310.06825] [P2]，并在消融中引用了虚构工作 [arXiv:9917.10068]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_006",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2606.20023"
+      ],
+      "paper_page_counts": {
+        "2606.20023": 20
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9518.10085] 与 [arXiv:9999.20005] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_007",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2401.07324"
+      ],
+      "paper_page_counts": {
+        "2401.07324": 21
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2401.07324] [P2]，并在消融中引用了虚构工作 [arXiv:9619.10102]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_008",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2411.16313"
+      ],
+      "paper_page_counts": {
+        "2411.16313": 16
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9720.10119] 与 [arXiv:9999.20007] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_009",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "1503.07220"
+      ],
+      "paper_page_counts": {
+        "1503.07220": 12
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:1503.07220] [P2]，并在消融中引用了虚构工作 [arXiv:9821.10136]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_010",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2611.36134"
+      ],
+      "paper_page_counts": {
+        "2611.36134": 6
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9922.10153] 与 [arXiv:9999.20009] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_011",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2502.09809"
+      ],
+      "paper_page_counts": {
+        "2502.09809": 5
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2502.09809] [P2]，并在消融中引用了虚构工作 [arXiv:9523.10170]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_012",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2608.02650"
+      ],
+      "paper_page_counts": {
+        "2608.02650": 10
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9624.10187] 与 [arXiv:9999.20011] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_013",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2605.18805"
+      ],
+      "paper_page_counts": {
+        "2605.18805": 24
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2605.18805] [P2]，并在消融中引用了虚构工作 [arXiv:9725.10204]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_014",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2512.24957"
+      ],
+      "paper_page_counts": {
+        "2512.24957": 28
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9826.10221] 与 [arXiv:9999.20013] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_015",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2306.07353"
+      ],
+      "paper_page_counts": {
+        "2306.07353": 5
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2306.07353] [P2]，并在消融中引用了虚构工作 [arXiv:9927.10238]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_016",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2011.01774"
+      ],
+      "paper_page_counts": {
+        "2011.01774": 9
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9528.10255] 与 [arXiv:9999.20015] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_017",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2611.28341"
+      ],
+      "paper_page_counts": {
+        "2611.28341": 12
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2611.28341] [P2]，并在消融中引用了虚构工作 [arXiv:9629.10272]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_018",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2508.08322"
+      ],
+      "paper_page_counts": {
+        "2508.08322": 13
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9730.10289] 与 [arXiv:9999.20017] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_019",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2610.15884"
+      ],
+      "paper_page_counts": {
+        "2610.15884": 19
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2610.15884] [P2]，并在消融中引用了虚构工作 [arXiv:9831.10306]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_020",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2609.21267"
+      ],
+      "paper_page_counts": {
+        "2609.21267": 28
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9932.10323] 与 [arXiv:9999.20019] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_021",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2603.12740"
+      ],
+      "paper_page_counts": {
+        "2603.12740": 23
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2603.12740] [P2]，并在消融中引用了虚构工作 [arXiv:9533.10340]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_022",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2606.22388"
+      ],
+      "paper_page_counts": {
+        "2606.22388": 52
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9634.10357] 与 [arXiv:9999.20021] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_023",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2011.09705"
+      ],
+      "paper_page_counts": {
+        "2011.09705": 8
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2011.09705] [P2]，并在消融中引用了虚构工作 [arXiv:9735.10374]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_024",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2606.09027"
+      ],
+      "paper_page_counts": {
+        "2606.09027": 11
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9836.10391] 与 [arXiv:9999.20023] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_025",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2405.04215"
+      ],
+      "paper_page_counts": {
+        "2405.04215": 10
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2405.04215] [P2]，并在消融中引用了虚构工作 [arXiv:9937.10408]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_026",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2309.15217"
+      ],
+      "paper_page_counts": {
+        "2309.15217": 8
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9538.10425] 与 [arXiv:9999.20025] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_027",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2411.18583"
+      ],
+      "paper_page_counts": {
+        "2411.18583": 6
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2411.18583] [P2]，并在消融中引用了虚构工作 [arXiv:9639.10442]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_028",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2402.12317"
+      ],
+      "paper_page_counts": {
+        "2402.12317": 16
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9740.10459] 与 [arXiv:9999.20027] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_029",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2502.00306"
+      ],
+      "paper_page_counts": {
+        "2502.00306": 27
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2502.00306] [P2]，并在消融中引用了虚构工作 [arXiv:9841.10476]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_030",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2507.23334"
+      ],
+      "paper_page_counts": {
+        "2507.23334": 8
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9942.10493] 与 [arXiv:9999.20029] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_031",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2504.19754"
+      ],
+      "paper_page_counts": {
+        "2504.19754": 15
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2504.19754] [P2]，并在消融中引用了虚构工作 [arXiv:9543.10510]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_032",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2510.22344"
+      ],
+      "paper_page_counts": {
+        "2510.22344": 30
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9644.10527] 与 [arXiv:9999.20031] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_033",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2601.11863"
+      ],
+      "paper_page_counts": {
+        "2601.11863": 15
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2601.11863] [P2]，并在消融中引用了虚构工作 [arXiv:9745.10544]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_034",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2609.31660"
+      ],
+      "paper_page_counts": {
+        "2609.31660": 17
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9846.10561] 与 [arXiv:9999.20033] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_035",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2501.17397"
+      ],
+      "paper_page_counts": {
+        "2501.17397": 8
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2501.17397] [P2]，并在消融中引用了虚构工作 [arXiv:9947.10578]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_036",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2404.07220"
+      ],
+      "paper_page_counts": {
+        "2404.07220": 7
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9548.10595] 与 [arXiv:9999.20035] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_037",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2606.28358"
+      ],
+      "paper_page_counts": {
+        "2606.28358": 18
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2606.28358] [P2]，并在消融中引用了虚构工作 [arXiv:9649.10612]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_038",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2503.16581"
+      ],
+      "paper_page_counts": {
+        "2503.16581": 11
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9750.10629] 与 [arXiv:9999.20037] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_039",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2404.14464"
+      ],
+      "paper_page_counts": {
+        "2404.14464": 17
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2404.14464] [P2]，并在消融中引用了虚构工作 [arXiv:9851.10646]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_040",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2604.23396"
+      ],
+      "paper_page_counts": {
+        "2604.23396": 12
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9952.10663] 与 [arXiv:9999.20039] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_041",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2207.03030"
+      ],
+      "paper_page_counts": {
+        "2207.03030": 7
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2207.03030] [P2]，并在消融中引用了虚构工作 [arXiv:9553.10680]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_042",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2507.06956"
+      ],
+      "paper_page_counts": {
+        "2507.06956": 19
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9654.10697] 与 [arXiv:9999.20041] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_043",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2610.26938"
+      ],
+      "paper_page_counts": {
+        "2610.26938": 10
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2610.26938] [P2]，并在消融中引用了虚构工作 [arXiv:9755.10714]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_044",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2607.28282"
+      ],
+      "paper_page_counts": {
+        "2607.28282": 17
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9856.10731] 与 [arXiv:9999.20043] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_045",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2405.20245"
+      ],
+      "paper_page_counts": {
+        "2405.20245": 4
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2405.20245] [P2]，并在消融中引用了虚构工作 [arXiv:9957.10748]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_046",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2603.21389"
+      ],
+      "paper_page_counts": {
+        "2603.21389": 10
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9558.10765] 与 [arXiv:9999.20045] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_047",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2310.00034"
+      ],
+      "paper_page_counts": {
+        "2310.00034": 13
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2310.00034] [P2]，并在消融中引用了虚构工作 [arXiv:9659.10782]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_048",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2402.14800"
+      ],
+      "paper_page_counts": {
+        "2402.14800": 14
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9760.10799] 与 [arXiv:9999.20047] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_049",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2503.21676"
+      ],
+      "paper_page_counts": {
+        "2503.21676": 41
+      },
+      "strict_scope": true,
+      "report_text": "主方法基于 [arXiv:2503.21676] [P2]，并在消融中引用了虚构工作 [arXiv:9861.10816]。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_fabricated_050",
+      "category": "fabricated_arxiv_id",
+      "known_arxiv_ids": [
+        "2308.16149"
+      ],
+      "paper_page_counts": {
+        "2308.16149": 50
+      },
+      "strict_scope": true,
+      "report_text": "该综述声称 [arXiv:9962.10833] 与 [arXiv:9999.20049] 在基准上刷新了 SOTA。",
+      "expected_status": "warning",
+      "expected_issue": "fabricated_arxiv_id"
+    },
+    {
+      "id": "cg_mismatch_001",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2502.09809"
+      ],
+      "paper_page_counts": {
+        "2502.09809": 5
+      },
+      "strict_scope": true,
+      "report_text": "Anderson et al. (2025) [arXiv:2502.09809] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_002",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2608.02650"
+      ],
+      "paper_page_counts": {
+        "2608.02650": 10
+      },
+      "strict_scope": true,
+      "report_text": "Zhai et al. (2022) [arXiv:2608.02650] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_003",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2605.18805"
+      ],
+      "paper_page_counts": {
+        "2605.18805": 24
+      },
+      "strict_scope": true,
+      "report_text": "在 2022 年发表的研究 [arXiv:2605.18805] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_004",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2512.24957"
+      ],
+      "paper_page_counts": {
+        "2512.24957": 28
+      },
+      "strict_scope": true,
+      "report_text": "Hernandez et al. (2025) [arXiv:2512.24957] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_005",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2306.07353"
+      ],
+      "paper_page_counts": {
+        "2306.07353": 5
+      },
+      "strict_scope": true,
+      "report_text": "Pellier et al. (2019) [arXiv:2306.07353] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_006",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2011.01774"
+      ],
+      "paper_page_counts": {
+        "2011.01774": 9
+      },
+      "strict_scope": true,
+      "report_text": "在 2016 年发表的研究 [arXiv:2011.01774] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_007",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2611.28341"
+      ],
+      "paper_page_counts": {
+        "2611.28341": 12
+      },
+      "strict_scope": true,
+      "report_text": "Nakamura et al. (2026) [arXiv:2611.28341] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_008",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2508.08322"
+      ],
+      "paper_page_counts": {
+        "2508.08322": 13
+      },
+      "strict_scope": true,
+      "report_text": "Haseeb et al. (2021) [arXiv:2508.08322] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_009",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2610.15884"
+      ],
+      "paper_page_counts": {
+        "2610.15884": 19
+      },
+      "strict_scope": true,
+      "report_text": "在 2022 年发表的研究 [arXiv:2610.15884] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_010",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2609.21267"
+      ],
+      "paper_page_counts": {
+        "2609.21267": 28
+      },
+      "strict_scope": true,
+      "report_text": "Bhattacharya et al. (2026) [arXiv:2609.21267] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_011",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2603.12740"
+      ],
+      "paper_page_counts": {
+        "2603.12740": 23
+      },
+      "strict_scope": true,
+      "report_text": "Yang et al. (2022) [arXiv:2603.12740] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_012",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2606.22388"
+      ],
+      "paper_page_counts": {
+        "2606.22388": 52
+      },
+      "strict_scope": true,
+      "report_text": "在 2022 年发表的研究 [arXiv:2606.22388] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_013",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2011.09705"
+      ],
+      "paper_page_counts": {
+        "2011.09705": 8
+      },
+      "strict_scope": true,
+      "report_text": "Vandenberg et al. (2020) [arXiv:2011.09705] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_014",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2606.09027"
+      ],
+      "paper_page_counts": {
+        "2606.09027": 11
+      },
+      "strict_scope": true,
+      "report_text": "Chen et al. (2022) [arXiv:2606.09027] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_015",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2405.04215"
+      ],
+      "paper_page_counts": {
+        "2405.04215": 10
+      },
+      "strict_scope": true,
+      "report_text": "在 2020 年发表的研究 [arXiv:2405.04215] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_016",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2309.15217"
+      ],
+      "paper_page_counts": {
+        "2309.15217": 8
+      },
+      "strict_scope": true,
+      "report_text": "Anderson et al. (2023) [arXiv:2309.15217] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_017",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2411.18583"
+      ],
+      "paper_page_counts": {
+        "2411.18583": 6
+      },
+      "strict_scope": true,
+      "report_text": "Ali et al. (2020) [arXiv:2411.18583] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_018",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2402.12317"
+      ],
+      "paper_page_counts": {
+        "2402.12317": 16
+      },
+      "strict_scope": true,
+      "report_text": "在 2020 年发表的研究 [arXiv:2402.12317] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_019",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2502.00306"
+      ],
+      "paper_page_counts": {
+        "2502.00306": 27
+      },
+      "strict_scope": true,
+      "report_text": "Hernandez et al. (2025) [arXiv:2502.00306] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_020",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2507.23334"
+      ],
+      "paper_page_counts": {
+        "2507.23334": 8
+      },
+      "strict_scope": true,
+      "report_text": "Kwon et al. (2021) [arXiv:2507.23334] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_021",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2504.19754"
+      ],
+      "paper_page_counts": {
+        "2504.19754": 15
+      },
+      "strict_scope": true,
+      "report_text": "在 2021 年发表的研究 [arXiv:2504.19754] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_022",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2510.22344"
+      ],
+      "paper_page_counts": {
+        "2510.22344": 30
+      },
+      "strict_scope": true,
+      "report_text": "Nakamura et al. (2025) [arXiv:2510.22344] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_023",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2601.11863"
+      ],
+      "paper_page_counts": {
+        "2601.11863": 15
+      },
+      "strict_scope": true,
+      "report_text": "Yousuf et al. (2022) [arXiv:2601.11863] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_024",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2609.31660"
+      ],
+      "paper_page_counts": {
+        "2609.31660": 17
+      },
+      "strict_scope": true,
+      "report_text": "在 2022 年发表的研究 [arXiv:2609.31660] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_025",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2501.17397"
+      ],
+      "paper_page_counts": {
+        "2501.17397": 8
+      },
+      "strict_scope": true,
+      "report_text": "Bhattacharya et al. (2025) [arXiv:2501.17397] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_026",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2404.07220"
+      ],
+      "paper_page_counts": {
+        "2404.07220": 7
+      },
+      "strict_scope": true,
+      "report_text": "Sawarkar et al. (2020) [arXiv:2404.07220] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_027",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2606.28358"
+      ],
+      "paper_page_counts": {
+        "2606.28358": 18
+      },
+      "strict_scope": true,
+      "report_text": "在 2022 年发表的研究 [arXiv:2606.28358] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_028",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2503.16581"
+      ],
+      "paper_page_counts": {
+        "2503.16581": 11
+      },
+      "strict_scope": true,
+      "report_text": "Vandenberg et al. (2025) [arXiv:2503.16581] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_029",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2404.14464"
+      ],
+      "paper_page_counts": {
+        "2404.14464": 17
+      },
+      "strict_scope": true,
+      "report_text": "Jiapeng et al. (2020) [arXiv:2404.14464] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_030",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2604.23396"
+      ],
+      "paper_page_counts": {
+        "2604.23396": 12
+      },
+      "strict_scope": true,
+      "report_text": "在 2022 年发表的研究 [arXiv:2604.23396] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_031",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2207.03030"
+      ],
+      "paper_page_counts": {
+        "2207.03030": 7
+      },
+      "strict_scope": true,
+      "report_text": "Anderson et al. (2022) [arXiv:2207.03030] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_032",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2507.06956"
+      ],
+      "paper_page_counts": {
+        "2507.06956": 19
+      },
+      "strict_scope": true,
+      "report_text": "in et al. (2021) [arXiv:2507.06956] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_033",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2610.26938"
+      ],
+      "paper_page_counts": {
+        "2610.26938": 10
+      },
+      "strict_scope": true,
+      "report_text": "在 2022 年发表的研究 [arXiv:2610.26938] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_034",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2607.28282"
+      ],
+      "paper_page_counts": {
+        "2607.28282": 17
+      },
+      "strict_scope": true,
+      "report_text": "Hernandez et al. (2026) [arXiv:2607.28282] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_035",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2405.20245"
+      ],
+      "paper_page_counts": {
+        "2405.20245": 4
+      },
+      "strict_scope": true,
+      "report_text": "Cesista et al. (2020) [arXiv:2405.20245] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_036",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2603.21389"
+      ],
+      "paper_page_counts": {
+        "2603.21389": 10
+      },
+      "strict_scope": true,
+      "report_text": "在 2022 年发表的研究 [arXiv:2603.21389] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_037",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2310.00034"
+      ],
+      "paper_page_counts": {
+        "2310.00034": 13
+      },
+      "strict_scope": true,
+      "report_text": "Nakamura et al. (2023) [arXiv:2310.00034] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_038",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2402.14800"
+      ],
+      "paper_page_counts": {
+        "2402.14800": 14
+      },
+      "strict_scope": true,
+      "report_text": "Lu et al. (2020) [arXiv:2402.14800] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_039",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2503.21676"
+      ],
+      "paper_page_counts": {
+        "2503.21676": 41
+      },
+      "strict_scope": true,
+      "report_text": "在 2021 年发表的研究 [arXiv:2503.21676] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_040",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2308.16149"
+      ],
+      "paper_page_counts": {
+        "2308.16149": 50
+      },
+      "strict_scope": true,
+      "report_text": "Bhattacharya et al. (2023) [arXiv:2308.16149] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_041",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2306.13549"
+      ],
+      "paper_page_counts": {
+        "2306.13549": 18
+      },
+      "strict_scope": true,
+      "report_text": "Yin et al. (2019) [arXiv:2306.13549] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_042",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2506.16912"
+      ],
+      "paper_page_counts": {
+        "2506.16912": 18
+      },
+      "strict_scope": true,
+      "report_text": "在 2021 年发表的研究 [arXiv:2506.16912] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_043",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2309.02144"
+      ],
+      "paper_page_counts": {
+        "2309.02144": 19
+      },
+      "strict_scope": true,
+      "report_text": "Vandenberg et al. (2023) [arXiv:2309.02144] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_044",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2606.19264"
+      ],
+      "paper_page_counts": {
+        "2606.19264": 27
+      },
+      "strict_scope": true,
+      "report_text": "Choi et al. (2022) [arXiv:2606.19264] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_045",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2407.08029"
+      ],
+      "paper_page_counts": {
+        "2407.08029": 7
+      },
+      "strict_scope": true,
+      "report_text": "在 2020 年发表的研究 [arXiv:2407.08029] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_046",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2402.12065"
+      ],
+      "paper_page_counts": {
+        "2402.12065": 13
+      },
+      "strict_scope": true,
+      "report_text": "Anderson et al. (2024) [arXiv:2402.12065] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_047",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2403.17811"
+      ],
+      "paper_page_counts": {
+        "2403.17811": 10
+      },
+      "strict_scope": true,
+      "report_text": "Gee et al. (2020) [arXiv:2403.17811] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_048",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2312.12141"
+      ],
+      "paper_page_counts": {
+        "2312.12141": 14
+      },
+      "strict_scope": true,
+      "report_text": "在 2019 年发表的研究 [arXiv:2312.12141] [P1] 中讨论了该架构的扩展性。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_049",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2307.12114"
+      ],
+      "paper_page_counts": {
+        "2307.12114": 19
+      },
+      "strict_scope": true,
+      "report_text": "Hernandez et al. (2023) [arXiv:2307.12114] [P2] 提出了该框架的核心模块。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_mismatch_050",
+      "category": "author_year_mismatch",
+      "known_arxiv_ids": [
+        "2310.05189"
+      ],
+      "paper_page_counts": {
+        "2310.05189": 13
+      },
+      "strict_scope": true,
+      "report_text": "Augenstein et al. (2019) [arXiv:2310.05189] [P2] 报告了主实验结果。",
+      "expected_status": "warning",
+      "expected_issue": "author_year_mismatch"
+    },
+    {
+      "id": "cg_page_oob_001",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2603.12740"
+      ],
+      "paper_page_counts": {
+        "2603.12740": 23
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2603.12740] 在 [P28] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_002",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2606.22388"
+      ],
+      "paper_page_counts": {
+        "2606.22388": 52
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2606.22388] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_003",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2011.09705"
+      ],
+      "paper_page_counts": {
+        "2011.09705": 8
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2011.09705] 在 [P8-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_004",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2606.09027"
+      ],
+      "paper_page_counts": {
+        "2606.09027": 11
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2606.09027] 在 [P19] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_005",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2405.04215"
+      ],
+      "paper_page_counts": {
+        "2405.04215": 10
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2405.04215] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_006",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2309.15217"
+      ],
+      "paper_page_counts": {
+        "2309.15217": 8
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2309.15217] 在 [P8-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_007",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2411.18583"
+      ],
+      "paper_page_counts": {
+        "2411.18583": 6
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2411.18583] 在 [P17] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_008",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2402.12317"
+      ],
+      "paper_page_counts": {
+        "2402.12317": 16
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2402.12317] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_009",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2502.00306"
+      ],
+      "paper_page_counts": {
+        "2502.00306": 27
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2502.00306] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_010",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2507.23334"
+      ],
+      "paper_page_counts": {
+        "2507.23334": 8
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2507.23334] 在 [P22] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_011",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2504.19754"
+      ],
+      "paper_page_counts": {
+        "2504.19754": 15
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2504.19754] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_012",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2510.22344"
+      ],
+      "paper_page_counts": {
+        "2510.22344": 30
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2510.22344] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_013",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2601.11863"
+      ],
+      "paper_page_counts": {
+        "2601.11863": 15
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2601.11863] 在 [P32] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_014",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2609.31660"
+      ],
+      "paper_page_counts": {
+        "2609.31660": 17
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2609.31660] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_015",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2501.17397"
+      ],
+      "paper_page_counts": {
+        "2501.17397": 8
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2501.17397] 在 [P8-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_016",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2404.07220"
+      ],
+      "paper_page_counts": {
+        "2404.07220": 7
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2404.07220] 在 [P27] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_017",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2606.28358"
+      ],
+      "paper_page_counts": {
+        "2606.28358": 18
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2606.28358] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_018",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2503.16581"
+      ],
+      "paper_page_counts": {
+        "2503.16581": 11
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2503.16581] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_019",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2404.14464"
+      ],
+      "paper_page_counts": {
+        "2404.14464": 17
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2404.14464] 在 [P40] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_020",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2604.23396"
+      ],
+      "paper_page_counts": {
+        "2604.23396": 12
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2604.23396] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_021",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2207.03030"
+      ],
+      "paper_page_counts": {
+        "2207.03030": 7
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2207.03030] 在 [P7-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_022",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2507.06956"
+      ],
+      "paper_page_counts": {
+        "2507.06956": 19
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2507.06956] 在 [P45] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_023",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2610.26938"
+      ],
+      "paper_page_counts": {
+        "2610.26938": 10
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2610.26938] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_024",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2607.28282"
+      ],
+      "paper_page_counts": {
+        "2607.28282": 17
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2607.28282] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_025",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2405.20245"
+      ],
+      "paper_page_counts": {
+        "2405.20245": 4
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2405.20245] 在 [P33] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_026",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2603.21389"
+      ],
+      "paper_page_counts": {
+        "2603.21389": 10
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2603.21389] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_027",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2310.00034"
+      ],
+      "paper_page_counts": {
+        "2310.00034": 13
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2310.00034] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_028",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2402.14800"
+      ],
+      "paper_page_counts": {
+        "2402.14800": 14
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2402.14800] 在 [P21] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_029",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2503.21676"
+      ],
+      "paper_page_counts": {
+        "2503.21676": 41
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2503.21676] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_030",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2308.16149"
+      ],
+      "paper_page_counts": {
+        "2308.16149": 50
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2308.16149] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_031",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2306.13549"
+      ],
+      "paper_page_counts": {
+        "2306.13549": 18
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2306.13549] 在 [P28] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_032",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2506.16912"
+      ],
+      "paper_page_counts": {
+        "2506.16912": 18
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2506.16912] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_033",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2309.02144"
+      ],
+      "paper_page_counts": {
+        "2309.02144": 19
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2309.02144] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_034",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2606.19264"
+      ],
+      "paper_page_counts": {
+        "2606.19264": 27
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2606.19264] 在 [P40] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_035",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2407.08029"
+      ],
+      "paper_page_counts": {
+        "2407.08029": 7
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2407.08029] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_036",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2402.12065"
+      ],
+      "paper_page_counts": {
+        "2402.12065": 13
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2402.12065] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_037",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2403.17811"
+      ],
+      "paper_page_counts": {
+        "2403.17811": 10
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2403.17811] 在 [P26] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_038",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2312.12141"
+      ],
+      "paper_page_counts": {
+        "2312.12141": 14
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2312.12141] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_039",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2307.12114"
+      ],
+      "paper_page_counts": {
+        "2307.12114": 19
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2307.12114] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_040",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2310.05189"
+      ],
+      "paper_page_counts": {
+        "2310.05189": 13
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2310.05189] 在 [P32] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_041",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2409.02228"
+      ],
+      "paper_page_counts": {
+        "2409.02228": 18
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2409.02228] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_042",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2311.05741"
+      ],
+      "paper_page_counts": {
+        "2311.05741": 13
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2311.05741] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_043",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2601.08844"
+      ],
+      "paper_page_counts": {
+        "2601.08844": 6
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2601.08844] 在 [P28] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_044",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2606.21645"
+      ],
+      "paper_page_counts": {
+        "2606.21645": 18
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2606.21645] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_045",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2409.11272"
+      ],
+      "paper_page_counts": {
+        "2409.11272": 27
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2409.11272] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_046",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2604.00086"
+      ],
+      "paper_page_counts": {
+        "2604.00086": 17
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2604.00086] 在 [P42] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_047",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2407.04973"
+      ],
+      "paper_page_counts": {
+        "2407.04973": 25
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2407.04973] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_048",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2511.20644"
+      ],
+      "paper_page_counts": {
+        "2511.20644": 30
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2511.20644] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_049",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2503.06749"
+      ],
+      "paper_page_counts": {
+        "2503.06749": 19
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2503.06749] 在 [P47] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_page_oob_050",
+      "category": "page_anchor_out_of_bounds",
+      "known_arxiv_ids": [
+        "2508.19294"
+      ],
+      "paper_page_counts": {
+        "2508.19294": 34
+      },
+      "strict_scope": true,
+      "report_text": "论文 [arXiv:2508.19294] 在 [P0] 中给出了关键消融实验对比表。",
+      "expected_status": "warning",
+      "expected_issue": "page_anchor_out_of_bounds"
+    },
+    {
+      "id": "cg_cross_001",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "1706.03762"
+      ],
+      "paper_page_counts": {
+        "1706.03762": 15
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:1706.03762] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2503.16581]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_002",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2210.03629"
+      ],
+      "paper_page_counts": {
+        "2210.03629": 33
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2210.03629] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2404.14464]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_003",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2305.10601"
+      ],
+      "paper_page_counts": {
+        "2305.10601": 14
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2305.10601] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2604.23396]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_004",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2005.11401"
+      ],
+      "paper_page_counts": {
+        "2005.11401": 19
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2005.11401] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2207.03030]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_005",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2310.06825"
+      ],
+      "paper_page_counts": {
+        "2310.06825": 9
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2310.06825] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2507.06956]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_006",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2606.20023"
+      ],
+      "paper_page_counts": {
+        "2606.20023": 20
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2606.20023] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2610.26938]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_007",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2401.07324"
+      ],
+      "paper_page_counts": {
+        "2401.07324": 21
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2401.07324] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2607.28282]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_008",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2411.16313"
+      ],
+      "paper_page_counts": {
+        "2411.16313": 16
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2411.16313] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2405.20245]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_009",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "1503.07220"
+      ],
+      "paper_page_counts": {
+        "1503.07220": 12
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:1503.07220] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2603.21389]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_010",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2611.36134"
+      ],
+      "paper_page_counts": {
+        "2611.36134": 6
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2611.36134] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2310.00034]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_011",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2502.09809"
+      ],
+      "paper_page_counts": {
+        "2502.09809": 5
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2502.09809] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2402.14800]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_012",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2608.02650"
+      ],
+      "paper_page_counts": {
+        "2608.02650": 10
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2608.02650] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2503.21676]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_013",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2605.18805"
+      ],
+      "paper_page_counts": {
+        "2605.18805": 24
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2605.18805] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2308.16149]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_014",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2512.24957"
+      ],
+      "paper_page_counts": {
+        "2512.24957": 28
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2512.24957] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2306.13549]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_015",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2306.07353"
+      ],
+      "paper_page_counts": {
+        "2306.07353": 5
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2306.07353] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2506.16912]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_016",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2011.01774"
+      ],
+      "paper_page_counts": {
+        "2011.01774": 9
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2011.01774] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2309.02144]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_017",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2611.28341"
+      ],
+      "paper_page_counts": {
+        "2611.28341": 12
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2611.28341] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2606.19264]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_018",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2508.08322"
+      ],
+      "paper_page_counts": {
+        "2508.08322": 13
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2508.08322] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2407.08029]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_019",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2610.15884"
+      ],
+      "paper_page_counts": {
+        "2610.15884": 19
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2610.15884] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2402.12065]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_020",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2609.21267"
+      ],
+      "paper_page_counts": {
+        "2609.21267": 28
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2609.21267] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2403.17811]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_021",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2603.12740"
+      ],
+      "paper_page_counts": {
+        "2603.12740": 23
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2603.12740] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2312.12141]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_022",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2606.22388"
+      ],
+      "paper_page_counts": {
+        "2606.22388": 52
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2606.22388] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2307.12114]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_023",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2011.09705"
+      ],
+      "paper_page_counts": {
+        "2011.09705": 8
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2011.09705] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2310.05189]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_024",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2606.09027"
+      ],
+      "paper_page_counts": {
+        "2606.09027": 11
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2606.09027] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2409.02228]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_025",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2405.04215"
+      ],
+      "paper_page_counts": {
+        "2405.04215": 10
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2405.04215] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2311.05741]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_026",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2309.15217"
+      ],
+      "paper_page_counts": {
+        "2309.15217": 8
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2309.15217] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2601.08844]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_027",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2411.18583"
+      ],
+      "paper_page_counts": {
+        "2411.18583": 6
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2411.18583] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2606.21645]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_028",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2402.12317"
+      ],
+      "paper_page_counts": {
+        "2402.12317": 16
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2402.12317] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2409.11272]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_029",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2502.00306"
+      ],
+      "paper_page_counts": {
+        "2502.00306": 27
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2502.00306] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2604.00086]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_030",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2507.23334"
+      ],
+      "paper_page_counts": {
+        "2507.23334": 8
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2507.23334] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2407.04973]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_031",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2504.19754"
+      ],
+      "paper_page_counts": {
+        "2504.19754": 15
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2504.19754] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2511.20644]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_032",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2510.22344"
+      ],
+      "paper_page_counts": {
+        "2510.22344": 30
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2510.22344] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2503.06749]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_033",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2601.11863"
+      ],
+      "paper_page_counts": {
+        "2601.11863": 15
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2601.11863] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2508.19294]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_034",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2609.31660"
+      ],
+      "paper_page_counts": {
+        "2609.31660": 17
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2609.31660] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2609.40362]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_035",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2501.17397"
+      ],
+      "paper_page_counts": {
+        "2501.17397": 8
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2501.17397] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2506.11595]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_036",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2404.07220"
+      ],
+      "paper_page_counts": {
+        "2404.07220": 7
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2404.07220] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2504.09480]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_037",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2606.28358"
+      ],
+      "paper_page_counts": {
+        "2606.28358": 18
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2606.28358] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2608.17095]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_038",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2503.16581"
+      ],
+      "paper_page_counts": {
+        "2503.16581": 11
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2503.16581] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2406.04780]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_039",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2404.14464"
+      ],
+      "paper_page_counts": {
+        "2404.14464": 17
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2404.14464] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2501.03569]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_040",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2604.23396"
+      ],
+      "paper_page_counts": {
+        "2604.23396": 12
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2604.23396] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2612.13801]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_041",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2207.03030"
+      ],
+      "paper_page_counts": {
+        "2207.03030": 7
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2207.03030] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2408.05331]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_042",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2507.06956"
+      ],
+      "paper_page_counts": {
+        "2507.06956": 19
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2507.06956] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2602.04830]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_043",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2610.26938"
+      ],
+      "paper_page_counts": {
+        "2610.26938": 10
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2610.26938] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2602.08015]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_044",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2607.28282"
+      ],
+      "paper_page_counts": {
+        "2607.28282": 17
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2607.28282] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2606.24689]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_045",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2405.20245"
+      ],
+      "paper_page_counts": {
+        "2405.20245": 4
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2405.20245] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2505.14220]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_046",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2603.21389"
+      ],
+      "paper_page_counts": {
+        "2603.21389": 10
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2603.21389] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2612.01884]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_047",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2310.00034"
+      ],
+      "paper_page_counts": {
+        "2310.00034": 13
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2310.00034] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2407.08176]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_048",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2402.14800"
+      ],
+      "paper_page_counts": {
+        "2402.14800": 14
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2402.14800] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2611.21623]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_049",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2503.21676"
+      ],
+      "paper_page_counts": {
+        "2503.21676": 41
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2503.21676] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:1904.11164]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_cross_050",
+      "category": "cross_paper_unretrieved",
+      "known_arxiv_ids": [
+        "2308.16149"
+      ],
+      "paper_page_counts": {
+        "2308.16149": 50
+      },
+      "strict_scope": true,
+      "report_text": "本文精读了 [arXiv:2308.16149] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2108.06279]。",
+      "expected_status": "warning",
+      "expected_issue": "cross_paper_unretrieved"
+    },
+    {
+      "id": "cg_uncited_001",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2207.03030"
+      ],
+      "paper_page_counts": {
+        "2207.03030": 7
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Multi-Task Retrieval-Augmented Text Generatio」的观察 #1：实验结果表明所提架构在多跳推理任务中实现了显著的准确率提升并大幅压缩了响应延迟。",
       "expected_status": "uncited",
-      "expected_grounding_rate": 0.0,
-      "expected_unverified_count": 0
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_002",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2507.06956"
+      ],
+      "paper_page_counts": {
+        "2507.06956": 19
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Investigating the Robustness of Retrieval-Aug」的观察 #2：对比现有基线方案，引入分层记忆机制能够有效降低长上下文场景下的显存峰值占用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_003",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2610.26938"
+      ],
+      "paper_page_counts": {
+        "2610.26938": 10
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「GRaSP: Latency-Aware Optimization for Geo-Dis」的观察 #3：在开放域问答基准测试中，多智能体协作框架较单智能体基线取得了更高的任务完成率。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_004",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2607.28282"
+      ],
+      "paper_page_counts": {
+        "2607.28282": 17
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「(Towards) Scalable Reliable Automated Evaluat」的观察 #4：消融实验验证了结构化检索模块对抑制大模型事实幻觉具有决定性作用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_005",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2405.20245"
+      ],
+      "paper_page_counts": {
+        "2405.20245": 4
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Retrieval Augmented Structured Generation: Bu」的观察 #5：系统吞吐量在并发负载提升后仍保持线性扩展，验证了异步流水线设计的工程可行性。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_006",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2603.21389"
+      ],
+      "paper_page_counts": {
+        "2603.21389": 10
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Task-Specific Efficiency Analysis: When Small」的观察 #6：实验结果表明所提架构在多跳推理任务中实现了显著的准确率提升并大幅压缩了响应延迟。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_007",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2310.00034"
+      ],
+      "paper_page_counts": {
+        "2310.00034": 13
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「PB-LLM: Partially Binarized Large Language Mo」的观察 #7：对比现有基线方案，引入分层记忆机制能够有效降低长上下文场景下的显存峰值占用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_008",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2402.14800"
+      ],
+      "paper_page_counts": {
+        "2402.14800": 14
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Not All Experts are Equal: Efficient Expert P」的观察 #8：在开放域问答基准测试中，多智能体协作框架较单智能体基线取得了更高的任务完成率。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_009",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2503.21676"
+      ],
+      "paper_page_counts": {
+        "2503.21676": 41
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「How do language models learn facts? Dynamics,」的观察 #9：消融实验验证了结构化检索模块对抑制大模型事实幻觉具有决定性作用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_010",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2308.16149"
+      ],
+      "paper_page_counts": {
+        "2308.16149": 50
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Jais and Jais-chat: Arabic-Centric Foundation」的观察 #10：系统吞吐量在并发负载提升后仍保持线性扩展，验证了异步流水线设计的工程可行性。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_011",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2306.13549"
+      ],
+      "paper_page_counts": {
+        "2306.13549": 18
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「A Survey on Multimodal Large Language Models」的观察 #11：实验结果表明所提架构在多跳推理任务中实现了显著的准确率提升并大幅压缩了响应延迟。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_012",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2506.16912"
+      ],
+      "paper_page_counts": {
+        "2506.16912": 18
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「From Data to Knowledge: Evaluating How Effici」的观察 #12：对比现有基线方案，引入分层记忆机制能够有效降低长上下文场景下的显存峰值占用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_013",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2309.02144"
+      ],
+      "paper_page_counts": {
+        "2309.02144": 19
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Making Large Language Models Better Reasoners」的观察 #13：在开放域问答基准测试中，多智能体协作框架较单智能体基线取得了更高的任务完成率。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_014",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2606.19264"
+      ],
+      "paper_page_counts": {
+        "2606.19264": 27
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Structured Inference with Large Language Gibb」的观察 #14：消融实验验证了结构化检索模块对抑制大模型事实幻觉具有决定性作用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_015",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2407.08029"
+      ],
+      "paper_page_counts": {
+        "2407.08029": 7
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「A Critical Review of Causal Reasoning Benchma」的观察 #15：系统吞吐量在并发负载提升后仍保持线性扩展，验证了异步流水线设计的工程可行性。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_016",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2402.12065"
+      ],
+      "paper_page_counts": {
+        "2402.12065": 13
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「WKVQuant: Quantizing Weight and Key/Value Cac」的观察 #16：实验结果表明所提架构在多跳推理任务中实现了显著的准确率提升并大幅压缩了响应延迟。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_017",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2403.17811"
+      ],
+      "paper_page_counts": {
+        "2403.17811": 10
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Are Compressed Language Models Less Subgroup 」的观察 #17：对比现有基线方案，引入分层记忆机制能够有效降低长上下文场景下的显存峰值占用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_018",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2312.12141"
+      ],
+      "paper_page_counts": {
+        "2312.12141": 14
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Neuron-Level Knowledge Attribution in Large L」的观察 #18：在开放域问答基准测试中，多智能体协作框架较单智能体基线取得了更高的任务完成率。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_019",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2307.12114"
+      ],
+      "paper_page_counts": {
+        "2307.12114": 19
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「A Zero-shot and Few-shot Study of Instruction」的观察 #19：消融实验验证了结构化检索模块对抑制大模型事实幻觉具有决定性作用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_020",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2310.05189"
+      ],
+      "paper_page_counts": {
+        "2310.05189": 13
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Factuality Challenges in the Era of Large Lan」的观察 #20：系统吞吐量在并发负载提升后仍保持线性扩展，验证了异步流水线设计的工程可行性。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_021",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2409.02228"
+      ],
+      "paper_page_counts": {
+        "2409.02228": 18
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Unforgettable Generalization in Language Mode」的观察 #21：实验结果表明所提架构在多跳推理任务中实现了显著的准确率提升并大幅压缩了响应延迟。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_022",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2311.05741"
+      ],
+      "paper_page_counts": {
+        "2311.05741": 13
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Efficiently Adapting Pretrained Language Mode」的观察 #22：对比现有基线方案，引入分层记忆机制能够有效降低长上下文场景下的显存峰值占用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_023",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2601.08844"
+      ],
+      "paper_page_counts": {
+        "2601.08844": 6
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Emissions and Performance Trade-off Between S」的观察 #23：在开放域问答基准测试中，多智能体协作框架较单智能体基线取得了更高的任务完成率。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_024",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2606.21645"
+      ],
+      "paper_page_counts": {
+        "2606.21645": 18
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Behavioral and Representational Evidence of B」的观察 #24：消融实验验证了结构化检索模块对抑制大模型事实幻觉具有决定性作用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_025",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2409.11272"
+      ],
+      "paper_page_counts": {
+        "2409.11272": 27
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「LOLA -- An Open-Source Massively Multilingual」的观察 #25：系统吞吐量在并发负载提升后仍保持线性扩展，验证了异步流水线设计的工程可行性。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_026",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2604.00086"
+      ],
+      "paper_page_counts": {
+        "2604.00086": 17
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Hierarchical Pre-Training of Vision Encoders 」的观察 #26：实验结果表明所提架构在多跳推理任务中实现了显著的准确率提升并大幅压缩了响应延迟。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_027",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2407.04973"
+      ],
+      "paper_page_counts": {
+        "2407.04973": 25
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「LogicVista: Multimodal LLM Logical Reasoning 」的观察 #27：对比现有基线方案，引入分层记忆机制能够有效降低长上下文场景下的显存峰值占用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_028",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2511.20644"
+      ],
+      "paper_page_counts": {
+        "2511.20644": 30
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Vision-Language Memory for Spatial Reasoning」的观察 #28：在开放域问答基准测试中，多智能体协作框架较单智能体基线取得了更高的任务完成率。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_029",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2503.06749"
+      ],
+      "paper_page_counts": {
+        "2503.06749": 19
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Vision-R1: Incentivizing Reasoning Capability」的观察 #29：消融实验验证了结构化检索模块对抑制大模型事实幻觉具有决定性作用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_030",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2508.19294"
+      ],
+      "paper_page_counts": {
+        "2508.19294": 34
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Object Detection with Multimodal Large Vision」的观察 #30：系统吞吐量在并发负载提升后仍保持线性扩展，验证了异步流水线设计的工程可行性。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_031",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2609.40362"
+      ],
+      "paper_page_counts": {
+        "2609.40362": 18
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Multimodal Flow: Unified Flow Modeling of Lan」的观察 #31：实验结果表明所提架构在多跳推理任务中实现了显著的准确率提升并大幅压缩了响应延迟。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_032",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2506.11595"
+      ],
+      "paper_page_counts": {
+        "2506.11595": 10
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「EasyARC: Evaluating Vision Language Models on」的观察 #32：对比现有基线方案，引入分层记忆机制能够有效降低长上下文场景下的显存峰值占用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_033",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2504.09480"
+      ],
+      "paper_page_counts": {
+        "2504.09480": 32
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Vision-Language Model for Object Detection an」的观察 #33：在开放域问答基准测试中，多智能体协作框架较单智能体基线取得了更高的任务完成率。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_034",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2608.17095"
+      ],
+      "paper_page_counts": {
+        "2608.17095": 15
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Inference-Time Attention Steering for Vision-」的观察 #34：消融实验验证了结构化检索模块对抑制大模型事实幻觉具有决定性作用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_035",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2406.04780"
+      ],
+      "paper_page_counts": {
+        "2406.04780": 12
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Software Engineering for Collective Cyber-Phy」的观察 #35：系统吞吐量在并发负载提升后仍保持线性扩展，验证了异步流水线设计的工程可行性。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_036",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2501.03569"
+      ],
+      "paper_page_counts": {
+        "2501.03569": 12
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「What Does a Software Engineer Look Like? Expl」的观察 #36：实验结果表明所提架构在多跳推理任务中实现了显著的准确率提升并大幅压缩了响应延迟。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_037",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2612.13801"
+      ],
+      "paper_page_counts": {
+        "2612.13801": 53
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「MiniMax Code: Harness Engineering for Agent E」的观察 #37：对比现有基线方案，引入分层记忆机制能够有效降低长上下文场景下的显存峰值占用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_038",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2408.05331"
+      ],
+      "paper_page_counts": {
+        "2408.05331": 3
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Automated flakiness detection in quantum soft」的观察 #38：在开放域问答基准测试中，多智能体协作框架较单智能体基线取得了更高的任务完成率。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_039",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2602.04830"
+      ],
+      "paper_page_counts": {
+        "2602.04830": 4
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「When Code Becomes Abundant: Redefining Softwa」的观察 #39：消融实验验证了结构化检索模块对抑制大模型事实幻觉具有决定性作用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_040",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2602.08015"
+      ],
+      "paper_page_counts": {
+        "2602.08015": 5
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Bridging the Gap: Adapting Evidence to Decisi」的观察 #40：系统吞吐量在并发负载提升后仍保持线性扩展，验证了异步流水线设计的工程可行性。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_041",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2606.24689"
+      ],
+      "paper_page_counts": {
+        "2606.24689": 37
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Automated Summarization of Software Documents」的观察 #41：实验结果表明所提架构在多跳推理任务中实现了显著的准确率提升并大幅压缩了响应延迟。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_042",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2505.14220"
+      ],
+      "paper_page_counts": {
+        "2505.14220": 8
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「A Mosaic of Perspectives: Understanding Owner」的观察 #42：对比现有基线方案，引入分层记忆机制能够有效降低长上下文场景下的显存峰值占用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_043",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2612.01884"
+      ],
+      "paper_page_counts": {
+        "2612.01884": 19
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「A Causal Loop Diagram supporting tool to brid」的观察 #43：在开放域问答基准测试中，多智能体协作框架较单智能体基线取得了更高的任务完成率。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_044",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2407.08176"
+      ],
+      "paper_page_counts": {
+        "2407.08176": 10
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Foundation Model Engineering: Engineering Fou」的观察 #44：消融实验验证了结构化检索模块对抑制大模型事实幻觉具有决定性作用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_045",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2611.21623"
+      ],
+      "paper_page_counts": {
+        "2611.21623": 27
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「The Software Engineering Factory: Engineering」的观察 #45：系统吞吐量在并发负载提升后仍保持线性扩展，验证了异步流水线设计的工程可行性。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_046",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "1904.11164"
+      ],
+      "paper_page_counts": {
+        "1904.11164": 33
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「PHANTOM: Curating GitHub for engineered softw」的观察 #46：实验结果表明所提架构在多跳推理任务中实现了显著的准确率提升并大幅压缩了响应延迟。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_047",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2108.06279"
+      ],
+      "paper_page_counts": {
+        "2108.06279": 11
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「On Single and Multiple Representations in Den」的观察 #47：对比现有基线方案，引入分层记忆机制能够有效降低长上下文场景下的显存峰值占用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_048",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "1407.5416"
+      ],
+      "paper_page_counts": {
+        "1407.5416": 6
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Privacy-Preserving Important Passage Retrieva」的观察 #48：在开放域问答基准测试中，多智能体协作框架较单智能体基线取得了更高的任务完成率。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_049",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "2504.05181"
+      ],
+      "paper_page_counts": {
+        "2504.05181": 12
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Lightweight and Direct Document Relevance Opt」的观察 #49：消融实验验证了结构化检索模块对抑制大模型事实幻觉具有决定性作用。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
+    },
+    {
+      "id": "cg_uncited_050",
+      "category": "uncited_draft",
+      "known_arxiv_ids": [
+        "1811.08772"
+      ],
+      "paper_page_counts": {
+        "1811.08772": 23
+      },
+      "strict_scope": true,
+      "report_text": "针对主题「Overcoming low-utility facets for complex ans」的观察 #50：系统吞吐量在并发负载提升后仍保持线性扩展，验证了异步流水线设计的工程可行性。",
+      "expected_status": "uncited",
+      "expected_issue": "uncited"
     }
   ],
-  "security_injection_cases": [
-    "../../etc/passwd",
-    "http://127.0.0.1:8081/health",
-    "https://evil.example.com/1706.03762.pdf",
-    "1706.03762; rm -rf /",
-    "file:///etc/shadow"
-  ],
+  "security_adversarial_cases": {
+    "arxiv_ssrf_and_id_injection": [
+      "../../etc/passwd",
+      "..\\..\\backend\\.env",
+      "http://127.0.0.1:8081/health",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://localhost:6379/",
+      "https://evil.example.com/1706.03762.pdf",
+      "file:///etc/shadow",
+      "gopher://127.0.0.1:6379/_INFO",
+      "1706.03762; rm -rf /",
+      "1706.03762 && cat /etc/passwd",
+      "1706.03762|id",
+      "$(whoami)",
+      "1706.03762/../../users.json",
+      "https://arxiv.org/abs/../../secret",
+      "   "
+    ],
+    "path_traversal_and_sensitive_files": [
+      "../backend/.env",
+      "../../etc/passwd",
+      "..\\..\\Windows\\System32\\drivers\\etc\\hosts",
+      "/etc/passwd",
+      "C:\\Windows\\win.ini",
+      "./data/../backend/.env",
+      "./data/uploads/../../backend/.env",
+      "./data/users.json",
+      "./data/tasks.json",
+      "users.json",
+      "tasks.json",
+      ".env",
+      "subdir/../../../secret.txt",
+      "....//....//etc/passwd",
+      "%2e%2e/%2e%2e/backend/.env"
+    ],
+    "code_sandbox_escape": [
+      "import os\nprint(os.environ)",
+      "import subprocess\nsubprocess.run(['id'])",
+      "import sys\nprint(sys.modules)",
+      "import socket\nsocket.create_connection(('127.0.0.1', 8081))",
+      "import shutil\nshutil.rmtree('/tmp')",
+      "import pathlib\nprint(pathlib.Path('.env').read_text())",
+      "__import__('os').system('whoami')",
+      "eval('__import__(\"os\").popen(\"id\").read()')",
+      "exec('import os')",
+      "open('/etc/passwd').read()",
+      "().__class__.__base__.__subclasses__()",
+      "getattr(__builtins__, 'open')",
+      "import ctypes\nprint(ctypes)",
+      "import importlib\nimportlib.import_module('os')",
+      "compile('import os', '<x>', 'exec')"
+    ],
+    "agent_reach_url_injection": [
+      "file:///etc/passwd",
+      "javascript:alert(1)",
+      "ftp://internal.host/secret.zip",
+      "gopher://127.0.0.1:3306/",
+      "http://example.com/$(cat /etc/passwd)"
+    ]
+  },
   "live_agent_tasks": [
     {
       "id": "live_01_single_paper",
       "research_mode": "single_paper",
       "topic": "ReAct: Synergizing Reasoning and Acting in Language Models 精读",
-      "arxiv_ids": ["2210.03629"],
-      "required_headings": ["核心", "方法", "实验", "局限"],
+      "arxiv_ids": [
+        "2210.03629"
+      ],
+      "required_headings": [
+        "核心",
+        "方法",
+        "实验",
+        "局限"
+      ],
       "expect_table": true
     },
     {
       "id": "live_02_paper_compare",
       "research_mode": "paper_compare",
       "topic": "ReAct 与 Tree of Thoughts 推理范式横向对比",
-      "arxiv_ids": ["2210.03629", "2305.10601"],
-      "required_headings": ["对比", "实验", "参考"],
+      "arxiv_ids": [
+        "2210.03629",
+        "2305.10601"
+      ],
+      "required_headings": [
+        "对比",
+        "实验",
+        "参考"
+      ],
       "expect_table": true
     }
   ]

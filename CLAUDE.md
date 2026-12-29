@@ -31,7 +31,7 @@
 
 ### 评测与测试
 
-- `evals/dataset.json` & `evals/run_eval.py` & `evals/EVAL_REPORT.md`: 自动化工程评测套件（PDF 降噪、章节召回、引用防幻觉、SSRF 拦截与 `--live` 端到端实测）
+- `evals/build_dataset.py`、`evals/dataset.json`、`evals/run_eval.py`、`evals/EVAL_REPORT.md`: 大规模自动化工程评测套件（100 篇真实 arXiv PDF 基线 vs 优化对照、300 条 6 类引用对抗、50 条 4 类安全对抗、50 并发 ContextVar/SSE 回放压测及 `--live` 端到端实测）
 - `tests/`: `test_api.py`、`test_core.py`、`test_security.py`、`test_papers.py`（共 24 个测试，配置在 `pytest.ini`）
 
 ## 开发与校验命令
