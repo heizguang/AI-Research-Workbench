@@ -65,17 +65,20 @@ def _check_author_year_mismatches(
     """检查文中紧邻 [arXiv:ID] 的作者姓氏与年份声明是否与论文真实元数据冲突"""
     mismatches: List[Dict[str, Any]] = []
     seen_keys: set[tuple] = set()
+    prev_match_end = 0
 
     for match in _ARXIV_SPAN_RE.finditer(text):
         aid = strip_arxiv_version(match.group(1).lower())
         meta = evidence_map.get(aid)
         if not meta:
+            prev_match_end = match.end()
             continue
 
-        # 取引用前 80 字符与后 30 字符作为局部语境（限定在同一句内）
-        start = max(0, match.start() - 80)
+        # 仅在上一处引用结束之后、当前引用前 80 字符内查找作者/年份，严防多引用同句串扰
+        start = max(prev_match_end, match.start() - 80)
         end = min(len(text), match.end() + 30)
         snippet_before = text[start:match.start()]
+        prev_match_end = match.end()
         # 若前方有句号/分号/换行，仅取本句片段防止跨句误判
         last_break = max(snippet_before.rfind("。"), snippet_before.rfind("\n"), snippet_before.rfind(";"), snippet_before.rfind("；"))
         if last_break >= 0:

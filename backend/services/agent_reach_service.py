@@ -36,13 +36,24 @@ logger = logging.getLogger(__name__)
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+_BLOCKED_SSRF_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1", "169.254.169.254"}
+
+
 def _is_safe_http_url(url: str) -> bool:
-    """仅允许合法的 http/https URL，防止 SSRF 协议注入与命令注入"""
+    """仅允许合法公网 http/https URL，拦截危险协议、空白/控制字符及本地回环/云元数据 SSRF"""
     if not url or not isinstance(url, str):
         return False
+    cleaned = url.strip()
+    if any(ch.isspace() or ord(ch) < 32 for ch in cleaned):
+        return False
     try:
-        parsed = urlparse(url.strip())
-        return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+        parsed = urlparse(cleaned)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            return False
+        host = (parsed.hostname or "").lower()
+        if not host or host in _BLOCKED_SSRF_HOSTS or host.startswith("127."):
+            return False
+        return True
     except Exception:
         return False
 

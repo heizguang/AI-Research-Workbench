@@ -27,7 +27,7 @@ _ACADEMIC_SECTION_PATTERNS: List[tuple[str, re.Pattern]] = [
     ("experiments", re.compile(r"^(?:(?:\d+|III|IV|V|VI)[\.\s]+)?(?:experiments?|experimental\s+(?:setup|results?)|evaluation|results?(?:\s+and\s+analysis)?|ablation|实验|评估)\b", re.IGNORECASE)),
     ("discussion", re.compile(r"^(?:(?:\d+|IV|V|VI|VII)[\.\s]+)?(?:discussion|analysis|case\s+study|讨论|分析)\b", re.IGNORECASE)),
     ("limitations", re.compile(r"^(?:(?:\d+|V|VI|VII|VIII)[\.\s]+)?(?:limitations?(?:\s+and\s+future\s+work)?|broader\s+impact|ethics|局限性)\b", re.IGNORECASE)),
-    ("conclusion", re.compile(r"^(?:(?:\d+|V|VI|VII|VIII|IX)[\.\s]+)?(?:conclusions?(?:\s+and\s+future\s+work)?|summary|总结|结论)\b", re.IGNORECASE)),
+    ("conclusion", re.compile(r"^(?:(?:\d+|IV|V|VI|VII|VIII|IX|X|XI|XII)[\.\s]+)?(?:conclusions?(?:\s+and\s+future\s+work)?|concluding\s+remarks|discussion\s+and\s+conclusions?|summary(?:\s+and\s+conclusions?)?|总结|结论)\b", re.IGNORECASE)),
     ("references", re.compile(r"^(?:(?:\d+[\.\s]+)?(?:references|bibliography|参考文献))$", re.IGNORECASE)),
     ("appendix", re.compile(r"^(?:appendix(?:\s+[A-Z0-9]+)?|supplementary\s+material|附录)\b", re.IGNORECASE)),
 ]
@@ -146,7 +146,7 @@ def _match_academic_section(line: str) -> Optional[tuple[str, str]]:
 
 
 _RUNIN_SECTION_RE = re.compile(
-    r"^(Abstract|Introduction|Method(?:ology)?|Experiments?|Discussion|Limitations?|Conclusion(?:s)?)\.\s+(.+)$"
+    r"^(Abstract|ABSTRACT|Introduction|Method(?:ology)?|Experiments?|Discussion|Limitations?|Conclusion(?:s)?)\s*(?:[\.\:：—–]|--)\s*(.+)$"
 )
 _PURE_SEC_NUM_RE = re.compile(r"^(?:\d+(?:\.\d+){0,2}|[IVX]+)\.?$")
 

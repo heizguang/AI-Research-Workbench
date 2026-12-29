@@ -51,12 +51,19 @@ class Tool:
 
 # 工具分组映射 — 每个工具属于哪些分组
 TOOL_GROUP_MAP = {
-    "full": {"web_search", "read_file", "write_file", "run_code", "generate_report", "modify_report", "generate_ppt", "ask_user"},
-    "search_only": {"web_search", "read_file"},
-    "report": {"web_search", "read_file", "write_file", "generate_report", "modify_report"},
-    "ppt": {"web_search", "read_file", "generate_report", "generate_ppt"},
-    "code": {"web_search", "read_file", "write_file", "run_code"},
-    "qa": {"web_search", "read_file"},
+    "full": {
+        "web_search", "read_file", "write_file", "run_code",
+        "generate_report", "modify_report", "generate_ppt", "ask_user",
+        "arxiv_search", "fetch_arxiv_paper", "verify_citations",
+    },
+    "search_only": {"web_search", "read_file", "arxiv_search", "fetch_arxiv_paper"},
+    "report": {
+        "web_search", "read_file", "write_file", "generate_report", "modify_report",
+        "arxiv_search", "fetch_arxiv_paper", "verify_citations",
+    },
+    "ppt": {"web_search", "read_file", "generate_report", "generate_ppt", "arxiv_search", "fetch_arxiv_paper"},
+    "code": {"web_search", "read_file", "write_file", "run_code", "arxiv_search", "fetch_arxiv_paper"},
+    "qa": {"web_search", "read_file", "arxiv_search", "fetch_arxiv_paper", "verify_citations"},
 }
 
 
