@@ -35,7 +35,7 @@ import AskUserModal from '../components/AskUserModal';
 import ToolConfigPanel from '../components/ToolConfigPanel';
 import { reportAPI, documentAPI, pptAPI, agentLoopAPI, getBackendBase } from '../services/api';
 import { ReportMode, ReportFormat, Report, PPTConfig, CanvasFormat, LoopEvent, ToolInfo } from '../types';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useResponsive } from '../hooks/useResponsive';
 
 const { Title, Paragraph } = Typography;
@@ -44,7 +44,15 @@ const { TextArea } = Input;
 const ReportPage: React.FC = () => {
   const { isMobile } = useResponsive();
   const navigate = useNavigate();
+  const location = useLocation();
   const [form] = Form.useForm();
+
+  useEffect(() => {
+    const initialTopic = (location.state as { initialTopic?: string } | null)?.initialTopic;
+    if (initialTopic) {
+      form.setFieldsValue({ topic: initialTopic });
+    }
+  }, [location.state, form]);
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
   const [progressStatus, setProgressStatus] = useState('');
