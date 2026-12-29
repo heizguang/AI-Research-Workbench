@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Card,
   Typography,
@@ -9,7 +9,6 @@ import {
   Spin,
   message,
   Tag,
-  Grid,
 } from 'antd';
 import {
   ReloadOutlined,
@@ -18,13 +17,12 @@ import {
   FileTextOutlined,
 } from '@ant-design/icons';
 import { logAPI } from '../services/api';
+import { useResponsive } from '../hooks/useResponsive';
 
 const { Title, Text } = Typography;
-const { useBreakpoint } = Grid;
 
 const LogPage: React.FC = () => {
-  const screens = useBreakpoint();
-  const isMobile = !screens.md;
+  const { isMobile } = useResponsive();
 
   const [loading, setLoading] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
@@ -34,8 +32,8 @@ const LogPage: React.FC = () => {
   const logContainerRef = useRef<HTMLDivElement>(null);
   const refreshTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // 加载日志
-  const loadLogs = async (showLoading = true) => {
+  // 加载日志（使用 useCallback 绑定 logType，彻底避免自动刷新闭包陈旧）
+  const loadLogs = useCallback(async (showLoading = true) => {
     if (showLoading) setLoading(true);
     try {
       const response = await logAPI.getLogs(500, logType);
@@ -48,32 +46,31 @@ const LogPage: React.FC = () => {
     } finally {
       if (showLoading) setLoading(false);
     }
-  };
-
-  // 初始加载
-  useEffect(() => {
-    loadLogs();
   }, [logType]);
 
-  // 自动刷新
+  // 初始加载及切换 logType 时重新拉取
+  useEffect(() => {
+    loadLogs();
+  }, [loadLogs]);
+
+  // 自动刷新（依赖 loadLogs，切换日志类型时立即切到新数据源）
   useEffect(() => {
     if (autoRefresh) {
       refreshTimerRef.current = setInterval(() => {
         loadLogs(false);
       }, 3000);
-    } else {
-      if (refreshTimerRef.current) {
-        clearInterval(refreshTimerRef.current);
-        refreshTimerRef.current = null;
-      }
+    } else if (refreshTimerRef.current) {
+      clearInterval(refreshTimerRef.current);
+      refreshTimerRef.current = null;
     }
 
     return () => {
       if (refreshTimerRef.current) {
         clearInterval(refreshTimerRef.current);
+        refreshTimerRef.current = null;
       }
     };
-  }, [autoRefresh]);
+  }, [autoRefresh, loadLogs]);
 
   // 自动滚动到底部
   useEffect(() => {
@@ -103,13 +100,13 @@ const LogPage: React.FC = () => {
     message.info('显示已清空');
   };
 
-  // 根据日志内容返回颜色
+  // 根据日志级别返回高对比度颜色（词边界匹配，避免把包含 error 单词的 INFO 误判）
   const getLogLevel = (line: string): string => {
-    if (line.includes('ERROR') || line.includes('error')) return '#ff4d4f';
-    if (line.includes('WARNING') || line.includes('warning') || line.includes('WARN')) return '#faad14';
-    if (line.includes('INFO') || line.includes('info')) return '#52c41a';
-    if (line.includes('DEBUG') || line.includes('debug')) return '#1890ff';
-    return '#d9d9d9';
+    if (/\b(ERROR|CRITICAL|FATAL|EXCEPTION)\b/.test(line)) return '#dc2626';
+    if (/\b(WARNING|WARN)\b/.test(line)) return '#d97706';
+    if (/\bINFO\b/.test(line)) return '#15803d';
+    if (/\bDEBUG\b/.test(line)) return '#2563eb';
+    return '#334155';
   };
 
   // 高亮日志行
@@ -143,10 +140,10 @@ const LogPage: React.FC = () => {
   };
 
   return (
-    <div style={{ padding: isMobile ? '12px' : '24px', height: 'calc(100vh - 64px)', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ padding: isMobile ? '8px 0' : '12px 0', height: 'calc(100vh - 140px)', display: 'flex', flexDirection: 'column' }}>
       <Card
-        style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
-        bodyStyle={{ flex: 1, display: 'flex', flexDirection: 'column', padding: isMobile ? '12px' : '16px' }}
+        style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}
+        styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, padding: isMobile ? '12px' : '16px' } }}
       >
         {/* 头部控制栏 */}
         <div style={{
@@ -192,6 +189,7 @@ const LogPage: React.FC = () => {
               onClick={() => loadLogs()}
               loading={loading}
               size={isMobile ? 'small' : 'middle'}
+              aria-label="刷新日志"
             >
               {isMobile ? '' : '刷新'}
             </Button>
@@ -199,6 +197,7 @@ const LogPage: React.FC = () => {
               icon={<DownloadOutlined />}
               onClick={handleDownload}
               size={isMobile ? 'small' : 'middle'}
+              aria-label="下载日志"
             >
               {isMobile ? '' : '下载'}
             </Button>
@@ -206,6 +205,7 @@ const LogPage: React.FC = () => {
               icon={<ClearOutlined />}
               onClick={handleClearDisplay}
               size={isMobile ? 'small' : 'middle'}
+              aria-label="清空显示"
             >
               {isMobile ? '' : '清空'}
             </Button>
