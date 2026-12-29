@@ -23,12 +23,12 @@ interface MainLayoutProps {
 }
 
 const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
-  '/': { title: '研究工作台', subtitle: '基于 Agent Loop 的智能研究与创作平台' },
-  '/report': { title: '智能报告生成', subtitle: '支持网络多源调研与本地文档解析' },
-  '/qa': { title: '智能问答', subtitle: '围绕报告内容多轮追问与实时联网补充' },
-  '/ppt': { title: 'PPT 自动制作', subtitle: '一键将研究报告转为专业汇报演示文稿' },
-  '/history': { title: '历史与记忆', subtitle: '报告归档、问答会话、语义记忆与执行轨迹' },
-  '/logs': { title: '系统日志', subtitle: '实时排查前后端运行日志' },
+  '/': { title: 'PaperPilot 学术工作台', subtitle: '基于 Agent Loop 的论文精读、横向对比与文献综述平台' },
+  '/report': { title: '论文精读与综述', subtitle: 'arXiv 检索加购、双栏 PDF 章节解析与引用溯源核验' },
+  '/qa': { title: '论文深度追问', subtitle: '基于精读笔记/综述上下文多轮问答与联网补充' },
+  '/ppt': { title: '组会 PPT 制作', subtitle: '一键将论文精读或文献综述转为组会/答辩演示文稿' },
+  '/history': { title: '归档与执行轨迹', subtitle: '精读笔记归档、问答会话、BibTeX 导出与 Agent Traces' },
+  '/logs': { title: '系统日志', subtitle: '实时排查前后端运行日志与工具调用状态' },
 };
 
 const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
@@ -62,11 +62,11 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   }, []);
 
   const menuItems = [
-    { key: '/', icon: <HomeOutlined />, label: '首页' },
-    { key: '/report', icon: <FileTextOutlined />, label: '报告生成' },
-    { key: '/qa', icon: <QuestionCircleOutlined />, label: '智能问答' },
-    { key: '/ppt', icon: <FilePptOutlined />, label: 'PPT生成' },
-    { key: '/history', icon: <HistoryOutlined />, label: '历史记录' },
+    { key: '/', icon: <HomeOutlined />, label: '工作台首页' },
+    { key: '/report', icon: <FileTextOutlined />, label: '论文精读与综述' },
+    { key: '/qa', icon: <QuestionCircleOutlined />, label: '论文追问' },
+    { key: '/ppt', icon: <FilePptOutlined />, label: '组会 PPT' },
+    { key: '/history', icon: <HistoryOutlined />, label: '归档与轨迹' },
     { key: '/logs', icon: <FileSearchOutlined />, label: '系统日志' },
   ];
 
@@ -121,10 +121,10 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         {(!collapsed || isMobile) && (
           <div style={{ overflow: 'hidden' }}>
             <div style={{ fontWeight: 700, fontSize: 15, color: '#0f172a', lineHeight: 1.2, whiteSpace: 'nowrap' }}>
-              Research Workbench
+              PaperPilot
             </div>
             <div style={{ fontSize: 11, color: '#64748b', lineHeight: 1.2 }}>
-              Agent Loop Studio
+              Academic Agent Studio
             </div>
           </div>
         )}
@@ -220,7 +220,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
             >
               <Badge status={healthOffline ? 'error' : 'success'} />
               <span style={{ marginLeft: 6, fontSize: 12 }}>
-                {healthOffline ? '后端离线' : isMobile ? '在线' : `服务就绪 (${health?.checks?.tools_registered ?? 8} 工具)`}
+                {healthOffline ? '后端离线' : isMobile ? '在线' : `服务就绪 (${health?.checks?.tools_registered ?? 11} 工具)`}
               </span>
             </Tag>
           </Tooltip>

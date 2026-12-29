@@ -13,6 +13,9 @@ import {
   LoopEvent,
   ToolInfo,
   TraceSummary,
+  ArxivPaper,
+  PaperFetchResult,
+  CitationReport,
 } from '../types';
 
 // 获取后端基础地址（支持环境变量覆盖、GitHub Codespaces 与本地开发）
@@ -142,8 +145,14 @@ export const reportAPI = {
     return `${getBackendBase()}/api/reports/download/${encodeURIComponent(filename)}`;
   },
 
-  save: async (topic: string, content: string, format: string = 'markdown', mode: string = 'ai'): Promise<APIResponse<{ report_id: string }>> => {
-    return api.post('/reports/save', { topic, content, format, mode });
+  save: async (
+    topic: string,
+    content: string,
+    format: string = 'markdown',
+    mode: string = 'ai',
+    metadata?: Record<string, any>,
+  ): Promise<APIResponse<{ report_id: string }>> => {
+    return api.post('/reports/save', { topic, content, format, mode, metadata });
   },
 
   list: async (limit: number = 50, offset: number = 0): Promise<APIResponse<any[]>> => {
@@ -414,6 +423,43 @@ export const agentLoopAPI = {
 
   toggleTool: async (toolName: string): Promise<APIResponse<{ tool: string; enabled: boolean }>> => {
     return api.post(`/agent-loop/tools/${toolName}/toggle`);
+  },
+};
+
+export const paperAPI = {
+  search: async (
+    query: string,
+    options?: { category?: string; max_results?: number; sort_by?: 'relevance' | 'submittedDate' | 'lastUpdatedDate' },
+  ): Promise<APIResponse<{ papers: ArxivPaper[]; total: number; query: string }>> => {
+    return api.get('/papers/search', {
+      params: {
+        query,
+        category: options?.category || undefined,
+        max_results: options?.max_results ?? 8,
+        sort_by: options?.sort_by ?? 'relevance',
+      },
+    });
+  },
+
+  fetch: async (
+    arxivId: string,
+    options?: { sections?: string[]; strip_references?: boolean },
+  ): Promise<APIResponse<PaperFetchResult>> => {
+    return api.post('/papers/fetch', {
+      arxiv_id: arxivId,
+      sections: options?.sections,
+      strip_references: options?.strip_references ?? true,
+    });
+  },
+
+  verifyCitations: async (
+    reportText: string,
+    knownArxivIds?: string[],
+  ): Promise<APIResponse<CitationReport>> => {
+    return api.post('/papers/verify-citations', {
+      report_text: reportText,
+      known_arxiv_ids: knownArxivIds,
+    });
   },
 };
 

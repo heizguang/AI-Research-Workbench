@@ -43,12 +43,12 @@ beforeAll(() => {
 
 test('renders application navigation and layout', () => {
   render(<App />);
-  expect(screen.getAllByText(/首页/i).length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/报告生成/i).length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/智能问答/i).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/工作台首页/i).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/论文精读与综述/i).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/论文追问/i).length).toBeGreaterThan(0);
 });
 
 test('renders home page CTA by default', () => {
   render(<App />);
-  expect(screen.getByText(/开始生成报告/i)).toBeInTheDocument();
+  expect(screen.getByText(/开始论文研究/i)).toBeInTheDocument();
 });
