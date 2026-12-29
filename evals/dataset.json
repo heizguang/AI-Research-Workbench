@@ -1,0 +1,93 @@
+{
+  "version": "1.0",
+  "description": "PaperPilot 学术论文精读与综述 Agent 工程化评测集（非算法，聚焦解析降噪、引用防幻觉、安全拦截与 Agent 编排）",
+  "pdf_benchmark_papers": [
+    {
+      "arxiv_id": "1706.03762",
+      "label": "Attention Is All You Need (NeurIPS 2017)",
+      "expected_sections": ["abstract", "introduction", "conclusion"]
+    },
+    {
+      "arxiv_id": "2210.03629",
+      "label": "ReAct: Synergizing Reasoning and Acting in Language Models (ICLR 2023)",
+      "expected_sections": ["abstract", "introduction", "conclusion"]
+    },
+    {
+      "arxiv_id": "2305.10601",
+      "label": "Tree of Thoughts: Deliberate Problem Solving with Large Language Models (NeurIPS 2023)",
+      "expected_sections": ["abstract", "introduction", "conclusion"]
+    }
+  ],
+  "citation_grounding_cases": [
+    {
+      "id": "cg_01_clean_grounded",
+      "description": "全部引用均在证据池内且含页码锚点",
+      "known_arxiv_ids": ["1706.03762", "2210.03629"],
+      "report_text": "Transformer [arXiv:1706.03762] [P3] 采用多头注意力；ReAct [arXiv:2210.03629] [P2] 融合推理与行动。",
+      "expected_status": "verified",
+      "expected_grounding_rate": 1.0,
+      "expected_unverified_count": 0
+    },
+    {
+      "id": "cg_02_mixed_hallucination",
+      "description": "混入 1 个未检索过的伪造 arXiv ID",
+      "known_arxiv_ids": ["2210.03629"],
+      "report_text": "ReAct [arXiv:2210.03629] [P4] 在 HotpotQA 上显著优于伪造基线 [arXiv:9999.12345]。",
+      "expected_status": "warning",
+      "expected_grounding_rate": 0.5,
+      "expected_unverified_count": 1
+    },
+    {
+      "id": "cg_03_all_hallucinated",
+      "description": "全部引用均为模型幻觉编造 ID",
+      "known_arxiv_ids": ["1706.03762"],
+      "report_text": "研究表明 [arXiv:9876.54321] 与 [arXiv:9999.00001] 取得 SOTA。",
+      "expected_status": "warning",
+      "expected_grounding_rate": 0.0,
+      "expected_unverified_count": 2
+    },
+    {
+      "id": "cg_04_local_pdf_page_anchors",
+      "description": "本地 PDF 无 arXiv ID 但带页码锚点",
+      "known_arxiv_ids": [],
+      "report_text": "核心架构见图 2 [P3]，消融实验见表 4 [P7]。",
+      "expected_status": "verified",
+      "expected_grounding_rate": 1.0,
+      "expected_unverified_count": 0
+    },
+    {
+      "id": "cg_05_uncited_draft",
+      "description": "无任何引用与页码标注的空泛报告",
+      "known_arxiv_ids": ["1706.03762"],
+      "report_text": "大语言模型在自然语言处理领域取得了广泛进展，未来前景广阔。",
+      "expected_status": "uncited",
+      "expected_grounding_rate": 0.0,
+      "expected_unverified_count": 0
+    }
+  ],
+  "security_injection_cases": [
+    "../../etc/passwd",
+    "http://127.0.0.1:8081/health",
+    "https://evil.example.com/1706.03762.pdf",
+    "1706.03762; rm -rf /",
+    "file:///etc/shadow"
+  ],
+  "live_agent_tasks": [
+    {
+      "id": "live_01_single_paper",
+      "research_mode": "single_paper",
+      "topic": "ReAct: Synergizing Reasoning and Acting in Language Models 精读",
+      "arxiv_ids": ["2210.03629"],
+      "required_headings": ["核心", "方法", "实验", "局限"],
+      "expect_table": true
+    },
+    {
+      "id": "live_02_paper_compare",
+      "research_mode": "paper_compare",
+      "topic": "ReAct 与 Tree of Thoughts 推理范式横向对比",
+      "arxiv_ids": ["2210.03629", "2305.10601"],
+      "required_headings": ["对比", "实验", "参考"],
+      "expect_table": true
+    }
+  ]
+}

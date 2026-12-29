@@ -1,213 +1,142 @@
-# AI Research Workbench
+# PaperPilot（AI Research Workbench）
 
-基于 **Agent Loop** 自主推理引擎的 AI 研究工作台，支持智能报告生成、文档深度分析、多轮知识问答、PPT 自动创建与全链路执行追踪。LLM 在 ReAct 循环中自主思考、调用工具、观察结果并迭代优化，直至完成目标。
+面向学术论文精读、多论文实验对比、文献综述撰写与组会 PPT 制作的 **垂直领域 AI Agent 工作台**。基于 FastAPI + React 18 + TypeScript + Ant Design v5 构建，围绕 **ReAct Agent Loop + 双栏学术 PDF 结构化解析 + 引用溯源防幻觉核验（Citation Grounding）+ 自动化工程评测套件（Eval Harness）** 打造端到端科研工作流。
 
-## 功能特性
+> 在线演示环境（Nginx 同源无缓冲 SSE 反代 + systemd 单 Worker 部署）：`http://120.48.136.242:3081`
 
-- **工作台首页** — 快速研究启动栏、核心能力入口与实时后端健康状态监测（`/health`）。
-- **智能报告生成** — 支持联网检索开关、文档拖拽上传（PDF/DOCX/TXT/MD）、额外要求注入，自动生成带引用来源的结构化 Markdown 报告，支持在线二次修改持久化及 MD/Word/PDF 导出。
-- **智能问答（Q&A）** — 支持从历史报告一键导入上下文、多轮对话与移动端历史抽屉、中文输入法防误触，Agent 自主决定基于报告回答或联网补充信息。
-- **PPT 一键生成** — 支持从历史报告导入、模板/风格/画布比例/配色方案完整配置、实时计时与可取消轮询，兼容 Windows 与 Linux 下载路径。
-- **历史记录与执行轨迹** — 站内完整 Markdown 报告预览抽屉、关键字筛选、多轮 QA 展开并一键跳转继续对话、独立语义记忆检索，以及 **Agent 执行轨迹（Traces）** 详情回溯。
-- **暗黑终端日志查看器** — 高对比度 `#0f172a` 终端风格，支持关键词过滤、级别分段筛选（`ALL / ERROR / WARN / INFO / DEBUG`）、行数切换、自动换行与自动刷新。
-- **实时流式交互与人工介入** — SSE 实时推送思考流、工具调用、执行耗时与结果，支持工具开关配置、运行中即时中断（Stop）以及 `ask_user` 实时弹窗提问闭环。
-- **多源聚合搜索** — 整合 Tavily、Exa 及 Agent Reach（GitHub、Bilibili、百度、360、搜狗等），支持多源回退。
+## 核心垂直能力
+
+- **arXiv 检索与论文篮** — 直连官方 `export.arxiv.org` Atom XML API，支持按关键词/arXiv ID/学科分类（`cs.AI / cs.CL / cs.LG / cs.CV / cs.SE / cs.IR`）检索、6 小时 TTL 缓存与多选加购；OpenAlex 引用数增强内置 **429 熔断自动降级**，防止云服务器共享 IP 限流阻塞主链路。
+- **双栏学术 PDF 结构化解析** — 基于 PyMuPDF `blocks` 几何坐标重排恢复 NeurIPS/ICLR/IEEE 双栏阅读顺序，自动切分章节（`Abstract / Introduction / Related Work / Method / Experiments / Limitations / Conclusion`），注入 `[P页码]` 锚点并剔除尾部 `References` 与眉标噪音（实测平均降噪 **34.5%**，单篇最高 **61.0%**）。
+- **三种学术研究模式** —
+  1. **单篇深度精读（`single_paper`）**：核心总结 → 痛点与贡献 → 方法架构 → 实验与消融表 → 复现要点 → 局限与启发。
+  2. **多论文横向对比（`paper_compare`）**：支持导入多篇 arXiv 论文或本地 PDF，自动生成横向对比矩阵并可调用受限 Python 沙箱精确计算相对提升率。
+  3. **领域文献综述（`literature_review`）**：Agent 自主多源检索、归纳技术路线分类树与代表工作对比表。
+- **引用溯源防幻觉核验（Citation Grounding）+ BibTeX** — 自动交叉核对正文中的所有 `[arXiv:ID]` 与 `[P页码]` 标注是否真实存在于本轮检索/解析证据池，实时展示 **引用溯源真实率徽章**、标出疑似幻觉引用告警，并一键复制/导出标准 `.bib` 文件。
+- **组会 PPT 与论文多轮追问** — 内置「组会论文精读」「文献综述汇报」「开题与答辩汇报」学术 PPT 模板；问答页内置方法拆解、消融分析、复现难点与局限性快捷追问胶囊，支持历史会话续聊。
+- **全链路可观测与暗黑终端日志** — 实时 SSE 展示 Agent 推理轨迹、工具耗时、Stop 即时中断、工具动态开关与 `ask_user` 弹窗闭环；归档页支持按学术模式与 arXiv ID 筛选、完整 Markdown 预览与 Agent Traces 回溯。
 
 ## 系统架构
 
 ```text
-Frontend (React 18 + TypeScript + Ant Design v5)
-        │  SSE Stream (Heartbeat + Replay) + REST API
-Backend (FastAPI + Lifespan + Rotating Log)
+Frontend (React 18 + TypeScript + Ant Design v5 · PaperPilot UI)
+        │  Same-Origin Nginx Reverse Proxy (SSE proxy_buffering off)
+Backend (FastAPI + Lifespan + Rotating Log + Security Layer)
         │
-Security & Middleware Layer
-   path_security │ AST code_runner │ httpx/argv agent_reach │ JWT/CORS
+Agent Loop 引擎 (ReAct 模式 + ContextVar 并发隔离 + 15s SSE 心跳/回放)
+   Think → Act (Parallel + Retry) → Observe → Safe Context Compress → Verify
         │
-Agent Loop 引擎 (ReAct 模式 + ContextVar 并发隔离)
-   Think → Act (Parallel + Retry) → Observe → Safe Context Compress → 循环...
+   ┌────┴────────────────────────────────────────────────────────┐
+   │  11 个内置结构化工具 (ToolRegistry)                            │
+   │  学术垂类: arxiv_search, fetch_arxiv_paper, verify_citations │
+   │  通用研究: web_search, read_file, write_file, run_code(AST)  │
+   │  生成交互: generate_report, modify_report, generate_ppt,     │
+   │           ask_user                                          │
+   └────┬────────────────────────────────────────────────────────┘
         │
-   ┌────┴────┐
-   │  Tools  │  web_search, read_file, write_file, run_code,
-   │ (8内置) │  generate_report, modify_report, generate_ppt, ask_user
-   └────┬────┘
-        │
-   ┌────┴────────────────────────────┐
-   │  Agents（可复用能力层）            │
-   │  Search / Document / Report /   │
-   │  PPT / TopicAnalysis            │
-   └─────────────────────────────────┘
+   ┌────┴────────────────────────────────────────────────────────┐
+   │  Services & Agents 能力层                                     │
+   │  PaperService (arXiv/TTL/429熔断) │ DocumentAgent (双栏解析) │
+   │  ReportAgent (3 学术模板)         │ PPTService (组会模板)    │
+   └─────────────────────────────────────────────────────────────┘
 ```
 
-### 两条执行路径
+## 工程化自动化评测结果（Eval Harness）
 
-1. **标准 Agent Loop（ReAct 模式）** — LLM 自主决定调用哪些工具、以何种顺序执行；通过 `ContextVar` 实现并发任务隔离、真实 `tool_call_id` 驱动的 `ask_user` 交互闭环、15s SSE 心跳与事件回放缓冲（60s TTL）。适用于开放式研究和智能问答。
-2. **文件报告流水线** — 确定性流水线：非阻塞文档解析（`asyncio.to_thread` + RapidOCR 单例缓存）→ 报告生成与落盘，同样支持中断信号检查与 Trace 记录。
+运行 `python evals/run_eval.py --live` 自动产出可复现评测报告（详见 [evals/EVAL_REPORT.md](evals/EVAL_REPORT.md)）：
+
+| 评测维度 | 核心指标 | 实测结果 |
+|---|---|---|
+| 真实 arXiv PDF 结构化降噪（3 篇经典论文） | 平均上下文 Token 降噪压缩率（ReAct 单篇达 61.0%） | **34.5%** |
+| 学术章节切分召回率 | 经 Eval 修复编号换行与 run-in 标题后（33.3% → 100.0%） | **100.0%** |
+| 引用防幻觉核验（离线基准） | 真实/混入幻觉/纯幻觉/本地页码/无引用 5 类场景分级准确率 | **5/5 (100%)** |
+| 输入安全防护 | arXiv ID 路径穿越 / SSRF 注入拦截率 | **5/5 (100%)** |
+| 端到端实时论文精读 & 多论文对比（Live） | 平均引用溯源真实率（单篇 53 处 / 对比 74 处 `[P页码]`） | **100.0%** |
+| 后端自动化测试 & 前端静态质量 | `pytest` / `tsc` / `eslint --max-warnings 0` / Jest | **24/24 PASS · 0 警告** |
+| 生产服务器资源占用（1.4 GiB 云服务器） | 单 Worker Uvicorn 常驻 RSS 内存 | **~96 MiB** |
 
 ## 安全与工程加固
 
-- **路径穿越防护（`backend/utils/path_security.py`）** — 统一提供 `safe_resolve_under`、`validate_safe_id`、`sanitize_filename`，覆盖 PPT 下载、报告导出、报告存取、文档上传/分析、Trace 查询及 `read_file`/`write_file` 工具，禁止访问或覆写 `.env`、`users.json`、`tasks.json`。
-- **消除命令注入（`backend/services/agent_reach_service.py`）** — 移除 `bash -c` 拼接，HTTP 抓取统一改用 `httpx` 并校验 `http/https` scheme，CLI 调用采用 `subprocess.run(argv, shell=False)`。
-- **受限代码沙箱（`backend/tools/code_runner.py`）** — AST 模块白名单校验 + 禁止双下划线属性访问（`__.*__`），在临时目录与剥离宿主机密钥的最小环境变量中执行，支持 `ENABLE_CODE_RUNNER` 开关。
-- **认证与 CORS 加固** — 生产环境（`APP_ENV=production`）禁止弱默认 `SECRET_KEY`，采用 `timezone.utc` 与原子写盘；CORS 正则严格锚定 Codespaces 域名并支持 `CORS_ORIGINS` 环境变量配置。
-- **高可靠运行态** — FastAPI `lifespan` 启动自动注册工具并回收意外中断任务；UTF-8 轮转日志与脱敏密钥输出；上下文压缩保留原始目标且不拆散 `tool_calls` 与 `tool` 消息对。
-
-## 技术栈
-
-| 层级 | 技术 |
-|------|------|
-| 前端 | React 18、TypeScript、Ant Design v5、React Router v6、React Markdown + remark-gfm |
-| 后端 | Python 3.10+、FastAPI（Lifespan）、uvicorn、httpx、asyncio |
-| LLM 集成 | OpenAI 兼容 API（多厂商故障转移、显式超时、流式工具调用） |
-| 搜索 | Tavily、Exa、Agent Reach（多引擎聚合） |
-| 文档解析 | RapidOCR + PP-OCRv6（单例缓存）、python-docx、PyPDF2 |
-| PPT 生成 | python-pptx、自定义 Skill 管线 |
-| 存储与测试 | 原子化本地 JSON、Chroma 向量记忆、pytest、Jest + Testing Library |
+- **路径穿越与 SSRF 防护** — `backend/utils/path_security.py` 统一校验所有下载/导出/上传/存储/Trace 路径；`paper_service.py` 严格正则校验 arXiv ID 并固定官方 `arxiv.org` 域名、50MB 下载上限与 `%PDF-` 魔数校验。
+- **消除命令注入与受限代码沙箱** — `agent_reach_service.py` 移除 `bash -c`，统一改用 `httpx` 与 `subprocess.run(argv, shell=False)`；`code_runner.py` 采用 AST 导入白名单、禁止双下划线属性并在剥离敏感环境变量的临时目录执行。
+- **生产级认证与运行态** — `APP_ENV=production` 强制校验强随机 `SECRET_KEY`；FastAPI `lifespan` 启动自动注册 11 个内置工具并回收中断任务；上下文压缩保留原始目标且绝不拆散 `tool_calls` 与 `tool` 消息对。
 
 ## 项目结构
 
 ```text
 ├── backend/
-│   ├── agents/          # Agent 类（Search、Document、Report、PPT、Topic）
-│   ├── api/             # FastAPI 路由与 SSE 端点
-│   ├── core/            # Agent Loop 引擎、ContextVar 工具注册、安全上下文压缩、LLM 客户端、认证
-│   ├── models/          # Pydantic 模型定义 + PP-OCRv6 ONNX 模型
-│   ├── prompts/         # LLM 提示词模板
-│   ├── services/        # 业务逻辑（搜索、报告、PPT、存储、Agent Reach）
-│   ├── tools/           # 8 个内置工具实现（web_search、file_ops、code_runner、report_gen、ppt_gen、ask_user）
-│   └── utils/           # 路径安全校验（path_security.py）等工具函数
+│   ├── agents/          # DocumentAgent(双栏学术 PDF 解析)、ReportAgent(3 学术模式)、Search/PPT/Topic
+│   ├── api/             # FastAPI 路由（/api/papers/*、/api/agent-loop/*、报告/PPT/历史/日志）
+│   ├── core/            # Agent Loop 引擎、ContextVar 工具注册、安全上下文压缩、LLM 故障转移、JWT 认证
+│   ├── models/          # Pydantic 模型（ResearchMode/PaperFetch/VerifyCitations）+ PP-OCRv6 模型
+│   ├── prompts/         # 单篇精读 / 多论文对比 / 文献综述防幻觉提示词模板
+│   ├── services/        # PaperService(arXiv/TTL/熔断)、ReportStorage、ReportService、PPTService(组会模板)
+│   ├── tools/           # 11 个内置工具（含 arxiv_tools.py、citation_verifier.py）
+│   └── utils/           # path_security.py 路径安全工具
 ├── frontend/
-│   ├── public/          # 静态资源与 SVG Favicon
 │   └── src/
 │       ├── components/  # MarkdownRenderer、ErrorBoundary、AgentLoopTrace、ToolConfigPanel、AskUserModal、MainLayout
 │       ├── hooks/       # 统一响应式 Hook（useResponsive）
-│       ├── pages/       # HomePage、ReportPage、QAPage、PPTPage、HistoryPage、LogPage
-│       ├── services/    # API 客户端（REST + 可中断轮询 + SSE 事件流解析）
-│       ├── types/       # 完整 TypeScript 类型定义
-│       └── utils/       # 通用工具函数
-├── skills/              # PPT Skill 管线
-├── tests/               # 后端 pytest 自动化测试套件（test_api / test_core / test_security）
-├── pytest.ini           # pytest 配置（pythonpath=backend, asyncio_mode=auto）
-├── start.bat            # Windows 一键启动脚本（自动创建 venv 并启动 8081 / 3081）
-├── run.sh               # Linux / macOS 一键管理脚本
-└── Dockerfile / docker-compose.yml
+│       ├── pages/       # HomePage、ReportPage(论文篮/三模式/BibTeX)、QAPage、PPTPage、HistoryPage、LogPage
+│       └── services/    # REST + 可中断轮询 + SSE 解析 + paperAPI
+├── evals/               # 自动化评测套件（dataset.json、run_eval.py、EVAL_REPORT.md）
+├── tests/               # 24 个后端测试（test_api / test_core / test_security / test_papers）
+├── pytest.ini           # pytest 配置
+└── start.bat / run.sh / Dockerfile / docker-compose.yml
 ```
 
 ## 快速开始
 
-### 环境要求
-
-- Python 3.10+（推荐 3.12）
-- Node.js 18+
-- OpenAI 兼容 LLM API 端点及密钥（可选配置 Tavily / Exa 搜索密钥）
-
-### 环境变量配置
-
-复制模板并填入密钥（`backend/.env` 已被 `.gitignore` 忽略，请勿提交）：
-
-```bash
-cp backend/.env.example backend/.env
-```
-
-常用配置项：
-- `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` / `LLM_TIMEOUT`（或 `OPENAI_API_KEY`）
-- `RETRIEVER=tavily` 与 `TAVILY_API_KEY`（或 `EXA_API_KEY`）
-- `CORS_ORIGINS`（可选，逗号分隔的额外允许来源）
-- `SECRET_KEY`（生产环境 `APP_ENV=production` 时必填）
-- `ENABLE_CODE_RUNNER=true`（是否启用受限 Python 代码沙箱）
-
-### 一键启动
-
-**Windows（推荐）**
-
-```bat
-start.bat
-```
-
-> `start.bat` 会自动检测 Python/Node、创建 `venv`、安装前后端依赖、初始化数据目录，并在独立窗口启动后端（`8081`）与前端（`3081`）。
-
-**Linux / macOS**
-
-```bash
-bash run.sh start    # 启动（自动创建 venv、安装依赖并启动 8081 / 3081）
-bash run.sh restart  # 重启
-bash run.sh stop     # 停止
-bash run.sh status   # 查看状态
-```
-
-### 手动启动（使用 venv）
-
-**后端（端口 `8081`）**
+### 1. 环境准备与配置
 
 ```bash
 python -m venv venv
-# Windows: venv\Scripts\activate
-# Linux/macOS: source venv/bin/activate
+# Windows: venv\Scripts\activate  |  Linux/macOS: source venv/bin/activate
 pip install -r backend/requirements.txt
 
-cd backend
-uvicorn main:app --reload --host 0.0.0.0 --port 8081
+cp backend/.env.example backend/.env
+# 编辑 backend/.env 填入 OPENAI_API_KEY / OPENAI_BASE_URL / TAVILY_API_KEY
 ```
 
-**前端（端口 `3081`）**
+### 2. 启动服务
+
+- **Windows 一键启动**：双击或运行 `start.bat`（自动创建 `venv` 并启动后端 `8081` + 前端 `3081`）
+- **Linux / macOS**：`bash run.sh start`
+- **生产部署（Nginx 同源单端口 + systemd）**：
+  - 本地以 `REACT_APP_API_BASE=/ npm run build` 构建静态产物并由 Nginx 托管，将 `/api`、`/health`、`/docs` 及 SSE 流（关闭 `proxy_buffering`）反代至 `127.0.0.1:8081`。
+
+### 3. 测试与评测
 
 ```bash
-cd frontend
-npm install
-# Windows PowerShell: $env:PORT="3081"; npm start
-# Linux/macOS: PORT=3081 npm start
-```
-
-访问地址：
-- 前端工作台：`http://localhost:3081`
-- 后端 API 文档：`http://localhost:8081/docs`
-- 健康检查：`http://localhost:8081/health`
-
-> 前端支持通过 `REACT_APP_API_BASE` 自定义后端地址，未配置时自动适配本地 `8081` 与 GitHub Codespaces 环境。
-
-### Docker 部署
-
-```bash
-docker-compose up -d
-```
-
-## 测试与质量校验
-
-### 后端测试（pytest）
-
-```bash
-# 激活 venv 后在项目根目录执行
+# 后端单元测试、安全测试与 API 集成测试（24 用例）
 pytest -v
-```
 
-覆盖核心模块单测（LLM 容错、ContextManager 边界压缩、ToolRegistry 并发隔离）、安全测试（路径穿越拦截、AST 代码沙箱）及 FastAPI 路由集成测试。
+# 自动化工程评测套件（离线确定性基准 / 含实时 LLM 端到端评测）
+python evals/run_eval.py
+python evals/run_eval.py --live
 
-### 前端校验与测试
-
-```bash
+# 前端静态校验、单测与生产构建
 cd frontend
-npx tsc --noEmit                               # TypeScript 类型检查
-npx eslint src --ext .ts,.tsx --max-warnings 0 # ESLint 零警告检查
-npm test -- --watchAll=false                   # Jest + Testing Library 单元测试
-npm run build                                  # 生产包构建校验
+npx tsc --noEmit
+npx eslint src --ext .ts,.tsx --max-warnings 0
+npm test -- --watchAll=false
+npm run build
 ```
 
 ## 核心 API
 
 | 端点 | 说明 |
 |------|------|
-| `GET /health` / `GET /api/health` | 结构化健康检查（工具数、LLM/搜索配置状态） |
-| `POST /api/agent-loop/run` | 启动 Agent Loop 或文件报告任务 |
-| `GET /api/agent-loop/{id}/stream` | SSE 实时事件流（含 15s 心跳与断线重放） |
-| `POST /api/agent-loop/{id}/interrupt` | 中断运行中的任务 |
-| `POST /api/agent-loop/{id}/reply` | 回复 Agent 发起的 `ask_user` 提问 |
-| `GET /api/agent-loop/tools` | 查看已注册的工具列表 |
-| `GET /api/agent-loop/traces` / `GET /api/agent-loop/{id}/trace` | 查询 Agent 执行轨迹 |
-| `POST /api/documents/upload` / `POST /api/documents/analyze` | 上传与分析文档 |
-| `POST /api/reports/save` / `POST /api/reports/export` | 保存报告 / 导出 MD、Word、PDF |
-| `GET /api/reports/list` / `GET /api/reports/{id}` | 获取历史报告列表与详情 |
-| `POST /api/ppt/generate` / `GET /api/ppt/templates` / `GET /api/ppt/download/{filename}` | 生成、查询模板与安全下载 PPT |
-| `GET /api/history` / `GET /api/memory/search` | 对话历史与语义记忆检索 |
-| `GET /api/logs` | 读取后端轮转日志尾部 |
+| `GET /health` / `GET /api/health` | 结构化健康检查（工具数、LLM/Tavily 配置状态） |
+| `GET /api/papers/search` | 检索 arXiv 学术论文库（支持分类/排序/6h TTL 缓存） |
+| `POST /api/papers/fetch` | 安全下载 arXiv PDF 并返回双栏章节结构与降噪统计 |
+| `POST /api/papers/verify-citations` | 引用溯源防幻觉核验，返回 Grounding Rate 与 BibTeX |
+| `POST /api/agent-loop/run` | 启动 Agent Loop 或多论文/PDF 流水线（支持 `research_mode` / `arxiv_ids` / `file_paths`） |
+| `GET /api/agent-loop/{id}/stream` | SSE 实时事件流（15s 心跳 + 断线重放缓冲） |
+| `POST /api/agent-loop/{id}/interrupt` / `reply` | 即时中断任务 / 回复 `ask_user` 提问 |
+| `GET /api/agent-loop/tools` / `traces` | 查询 11 个内置工具列表与执行轨迹 |
+| `POST /api/reports/save` / `export` / `GET /api/reports/list` | 报告持久化（含学术元数据/BibTeX）与 MD/Word/PDF 导出 |
+| `POST /api/ppt/generate` / `GET /api/ppt/templates` | 生成组会/综述/答辩 PPTX |
 
 ## License
 

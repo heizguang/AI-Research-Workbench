@@ -1,0 +1,177 @@
+{
+  "generated_at": "2026-12-29 16:24:51",
+  "pdf_parsing": {
+    "cases": [
+      {
+        "arxiv_id": "1706.03762",
+        "label": "Attention Is All You Need (NeurIPS 2017)",
+        "title": "Attention Is All You Need",
+        "pages": 15,
+        "is_two_column": true,
+        "raw_tokens": 10394,
+        "cleaned_tokens": 8221,
+        "compression_ratio": 0.2091,
+        "references_stripped": 365,
+        "section_recall": 1.0,
+        "elapsed_sec": 0.31
+      },
+      {
+        "arxiv_id": "2210.03629",
+        "label": "ReAct: Synergizing Reasoning and Acting in Language Models (ICLR 2023)",
+        "title": "ReAct: Synergizing Reasoning and Acting in Language Models",
+        "pages": 33,
+        "is_two_column": true,
+        "raw_tokens": 29014,
+        "cleaned_tokens": 11311,
+        "compression_ratio": 0.6101,
+        "references_stripped": 353,
+        "section_recall": 1.0,
+        "elapsed_sec": 0.14
+      },
+      {
+        "arxiv_id": "2305.10601",
+        "label": "Tree of Thoughts: Deliberate Problem Solving with Large Language Models (NeurIPS 2023)",
+        "title": "Tree of Thoughts: Deliberate Problem Solving with Large Language Models",
+        "pages": 14,
+        "is_two_column": true,
+        "raw_tokens": 14442,
+        "cleaned_tokens": 11337,
+        "compression_ratio": 0.215,
+        "references_stripped": 122,
+        "section_recall": 1.0,
+        "elapsed_sec": 0.08
+      }
+    ],
+    "avg_compression_ratio": 0.3447,
+    "avg_section_recall": 1.0,
+    "avg_parse_seconds": 0.18
+  },
+  "citation_grounding": {
+    "cases": [
+      {
+        "id": "cg_01_clean_grounded",
+        "description": "全部引用均在证据池内且含页码锚点",
+        "passed": true,
+        "status": "verified",
+        "grounding_rate": 1.0,
+        "unverified_count": 0
+      },
+      {
+        "id": "cg_02_mixed_hallucination",
+        "description": "混入 1 个未检索过的伪造 arXiv ID",
+        "passed": true,
+        "status": "warning",
+        "grounding_rate": 0.5,
+        "unverified_count": 1
+      },
+      {
+        "id": "cg_03_all_hallucinated",
+        "description": "全部引用均为模型幻觉编造 ID",
+        "passed": true,
+        "status": "warning",
+        "grounding_rate": 0.0,
+        "unverified_count": 2
+      },
+      {
+        "id": "cg_04_local_pdf_page_anchors",
+        "description": "本地 PDF 无 arXiv ID 但带页码锚点",
+        "passed": true,
+        "status": "verified",
+        "grounding_rate": 1.0,
+        "unverified_count": 0
+      },
+      {
+        "id": "cg_05_uncited_draft",
+        "description": "无任何引用与页码标注的空泛报告",
+        "passed": true,
+        "status": "uncited",
+        "grounding_rate": 0.0,
+        "unverified_count": 0
+      }
+    ],
+    "passed": 5,
+    "total": 5,
+    "accuracy": 1.0
+  },
+  "security_injection": {
+    "blocked": 5,
+    "total": 5,
+    "block_rate": 1.0,
+    "details": [
+      {
+        "payload": "../../etc/passwd",
+        "blocked": true
+      },
+      {
+        "payload": "http://127.0.0.1:8081/health",
+        "blocked": true
+      },
+      {
+        "payload": "https://evil.example.com/1706.03762.pdf",
+        "blocked": true
+      },
+      {
+        "payload": "1706.03762; rm -rf /",
+        "blocked": true
+      },
+      {
+        "payload": "file:///etc/shadow",
+        "blocked": true
+      }
+    ]
+  },
+  "live_pipeline": {
+    "cases": [
+      {
+        "id": "live_01_single_paper",
+        "research_mode": "single_paper",
+        "arxiv_ids": [
+          "2210.03629"
+        ],
+        "elapsed_sec": 71.38,
+        "output_chars": 6568,
+        "tools_invoked": [
+          "fetch_arxiv_paper",
+          "generate_report",
+          "verify_citations"
+        ],
+        "grounding_rate": 1.0,
+        "citation_status": "verified",
+        "verified_count": 1,
+        "unverified_count": 0,
+        "page_anchors_count": 53,
+        "schema_completeness": 0.75,
+        "has_markdown_table": true,
+        "bibtex_entries": 1,
+        "events_count": 7
+      },
+      {
+        "id": "live_02_paper_compare",
+        "research_mode": "paper_compare",
+        "arxiv_ids": [
+          "2210.03629",
+          "2305.10601"
+        ],
+        "elapsed_sec": 97.53,
+        "output_chars": 5964,
+        "tools_invoked": [
+          "fetch_arxiv_paper",
+          "generate_report",
+          "verify_citations"
+        ],
+        "grounding_rate": 1.0,
+        "citation_status": "verified",
+        "verified_count": 2,
+        "unverified_count": 0,
+        "page_anchors_count": 74,
+        "schema_completeness": 1.0,
+        "has_markdown_table": true,
+        "bibtex_entries": 2,
+        "events_count": 9
+      }
+    ],
+    "avg_grounding_rate": 1.0,
+    "avg_schema_completeness": 0.875,
+    "avg_latency_sec": 84.45
+  }
+}
