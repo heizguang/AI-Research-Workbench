@@ -1,93 +1,93 @@
 {
-  "generated_at": "2026-12-29 19:40:58",
+  "generated_at": "2026-12-29 20:08:47",
   "pdf_parsing": {
     "total_papers": 100,
     "total_pages": 1661,
     "two_column_papers": 96,
     "total_references_stripped": 8679,
-    "baseline_core_hits": 100,
-    "optimized_core_hits": 278,
-    "total_core_slots": 300,
-    "baseline_section_recall": 0.3333,
-    "optimized_section_recall": 0.9267,
+    "baseline_core_hits": 103,
+    "optimized_core_hits": 347,
+    "total_core_slots": 400,
+    "baseline_section_recall": 0.2575,
+    "optimized_section_recall": 0.8675,
     "avg_compression_ratio": 0.1853,
     "p50_compression_ratio": 0.1615,
     "max_compression_ratio": 0.6355,
-    "avg_parse_seconds": 0.112,
+    "avg_parse_seconds": 0.108,
     "p50_parse_seconds": 0.083,
-    "p95_parse_seconds": 0.269,
+    "p95_parse_seconds": 0.258,
     "by_category": [
       {
         "category": "cs.CL",
         "count": 33,
         "two_column_count": 31,
         "avg_compression_ratio": 0.2043,
-        "baseline_recall": 0.3535,
-        "optimized_recall": 0.9495,
-        "avg_elapsed_sec": 0.101
+        "baseline_recall": 0.2727,
+        "optimized_recall": 0.9091,
+        "avg_elapsed_sec": 0.095
       },
       {
         "category": "cs.IR",
         "count": 20,
         "two_column_count": 19,
         "avg_compression_ratio": 0.1797,
-        "baseline_recall": 0.2667,
-        "optimized_recall": 0.9333,
-        "avg_elapsed_sec": 0.079
+        "baseline_recall": 0.2125,
+        "optimized_recall": 0.85,
+        "avg_elapsed_sec": 0.077
       },
       {
         "category": "cs.AI",
         "count": 15,
         "two_column_count": 15,
         "avg_compression_ratio": 0.2068,
-        "baseline_recall": 0.3778,
-        "optimized_recall": 0.9556,
-        "avg_elapsed_sec": 0.103
+        "baseline_recall": 0.2833,
+        "optimized_recall": 0.9,
+        "avg_elapsed_sec": 0.1
       },
       {
         "category": "cs.SE",
         "count": 14,
         "two_column_count": 13,
         "avg_compression_ratio": 0.1559,
-        "baseline_recall": 0.3095,
-        "optimized_recall": 0.8095,
-        "avg_elapsed_sec": 0.101
+        "baseline_recall": 0.2321,
+        "optimized_recall": 0.7321,
+        "avg_elapsed_sec": 0.095
       },
       {
         "category": "cs.CV",
         "count": 9,
         "two_column_count": 9,
         "avg_compression_ratio": 0.2332,
-        "baseline_recall": 0.3704,
-        "optimized_recall": 0.9259,
-        "avg_elapsed_sec": 0.197
+        "baseline_recall": 0.3056,
+        "optimized_recall": 0.9167,
+        "avg_elapsed_sec": 0.184
       },
       {
         "category": "cs.LG",
         "count": 6,
         "two_column_count": 6,
         "avg_compression_ratio": 0.1073,
-        "baseline_recall": 0.3333,
-        "optimized_recall": 1.0,
-        "avg_elapsed_sec": 0.158
+        "baseline_recall": 0.25,
+        "optimized_recall": 0.9167,
+        "avg_elapsed_sec": 0.195
       },
       {
         "category": "cs.CR",
         "count": 2,
         "two_column_count": 2,
         "avg_compression_ratio": 0.0843,
-        "baseline_recall": 0.3333,
-        "optimized_recall": 0.8333,
-        "avg_elapsed_sec": 0.274
+        "baseline_recall": 0.25,
+        "optimized_recall": 0.75,
+        "avg_elapsed_sec": 0.205
       },
       {
         "category": "cs.MA",
         "count": 1,
         "two_column_count": 1,
         "avg_compression_ratio": 0.0,
-        "baseline_recall": 0.3333,
-        "optimized_recall": 1.0,
-        "avg_elapsed_sec": 0.096
+        "baseline_recall": 0.25,
+        "optimized_recall": 0.75,
+        "avg_elapsed_sec": 0.099
       }
     ],
     "top_samples": [
@@ -104,7 +104,7 @@
         "baseline_core_hits": 1,
         "optimized_core_hits": 3,
         "section_count": 13,
-        "elapsed_sec": 0.056
+        "elapsed_sec": 0.0518
       },
       {
         "arxiv_id": "2606.22388",
@@ -117,9 +117,9 @@
         "compression_ratio": 0.6199,
         "references_stripped": 820,
         "baseline_core_hits": 1,
-        "optimized_core_hits": 3,
+        "optimized_core_hits": 4,
         "section_count": 20,
-        "elapsed_sec": 0.2869
+        "elapsed_sec": 0.2591
       },
       {
         "arxiv_id": "2210.03629",
@@ -132,9 +132,9 @@
         "compression_ratio": 0.6101,
         "references_stripped": 353,
         "baseline_core_hits": 1,
-        "optimized_core_hits": 3,
+        "optimized_core_hits": 4,
         "section_count": 16,
-        "elapsed_sec": 0.1235
+        "elapsed_sec": 0.1119
       },
       {
         "arxiv_id": "2603.12740",
@@ -147,9 +147,9 @@
         "compression_ratio": 0.4964,
         "references_stripped": 244,
         "baseline_core_hits": 1,
-        "optimized_core_hits": 3,
+        "optimized_core_hits": 4,
         "section_count": 16,
-        "elapsed_sec": 0.1115
+        "elapsed_sec": 0.099
       },
       {
         "arxiv_id": "2603.21389",
@@ -162,9 +162,9 @@
         "compression_ratio": 0.4877,
         "references_stripped": 124,
         "baseline_core_hits": 0,
-        "optimized_core_hits": 3,
+        "optimized_core_hits": 4,
         "section_count": 14,
-        "elapsed_sec": 0.0485
+        "elapsed_sec": 0.0375
       },
       {
         "arxiv_id": "2503.06749",
@@ -177,9 +177,9 @@
         "compression_ratio": 0.476,
         "references_stripped": 232,
         "baseline_core_hits": 1,
-        "optimized_core_hits": 3,
+        "optimized_core_hits": 4,
         "section_count": 20,
-        "elapsed_sec": 0.1499
+        "elapsed_sec": 0.1237
       },
       {
         "arxiv_id": "2605.18805",
@@ -192,9 +192,9 @@
         "compression_ratio": 0.4632,
         "references_stripped": 271,
         "baseline_core_hits": 1,
-        "optimized_core_hits": 3,
+        "optimized_core_hits": 4,
         "section_count": 22,
-        "elapsed_sec": 0.1057
+        "elapsed_sec": 0.1404
       },
       {
         "arxiv_id": "2606.09027",
@@ -206,10 +206,10 @@
         "cleaned_tokens": 5089,
         "compression_ratio": 0.4448,
         "references_stripped": 164,
-        "baseline_core_hits": 3,
-        "optimized_core_hits": 3,
+        "baseline_core_hits": 4,
+        "optimized_core_hits": 4,
         "section_count": 12,
-        "elapsed_sec": 0.0796
+        "elapsed_sec": 0.0468
       }
     ],
     "missed_samples": [
@@ -224,9 +224,39 @@
         "compression_ratio": 0.4365,
         "references_stripped": 164,
         "baseline_core_hits": 1,
-        "optimized_core_hits": 2,
+        "optimized_core_hits": 3,
         "section_count": 24,
-        "elapsed_sec": 0.0827
+        "elapsed_sec": 0.0988
+      },
+      {
+        "arxiv_id": "1503.07220",
+        "title": "Individual Planning in Agent Populations: Exploiting Anonymity and Frame-Action Hypergraphs",
+        "primary_category": "cs.MA",
+        "pages": 12,
+        "is_two_column": true,
+        "raw_tokens": 14265,
+        "cleaned_tokens": 14918,
+        "compression_ratio": 0.0,
+        "references_stripped": 13,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 3,
+        "section_count": 9,
+        "elapsed_sec": 0.0992
+      },
+      {
+        "arxiv_id": "2611.36134",
+        "title": "PSE: Analyzing Long-Horizon LLM Agents by Decomposing Tool Use into Planning, Selection, and Execution",
+        "primary_category": "cs.AI",
+        "pages": 6,
+        "is_two_column": true,
+        "raw_tokens": 6235,
+        "cleaned_tokens": 4859,
+        "compression_ratio": 0.2207,
+        "references_stripped": 42,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 3,
+        "section_count": 10,
+        "elapsed_sec": 0.0312
       },
       {
         "arxiv_id": "2502.09809",
@@ -241,7 +271,7 @@
         "baseline_core_hits": 1,
         "optimized_core_hits": 2,
         "section_count": 21,
-        "elapsed_sec": 0.028
+        "elapsed_sec": 0.0268
       },
       {
         "arxiv_id": "2306.07353",
@@ -256,7 +286,22 @@
         "baseline_core_hits": 1,
         "optimized_core_hits": 2,
         "section_count": 7,
-        "elapsed_sec": 0.0417
+        "elapsed_sec": 0.0532
+      },
+      {
+        "arxiv_id": "2610.15884",
+        "title": "RetryBench: Separating Retry Permission from Recovery Outcomes in GPT Tool Use",
+        "primary_category": "cs.AI",
+        "pages": 19,
+        "is_two_column": true,
+        "raw_tokens": 14090,
+        "cleaned_tokens": 8203,
+        "compression_ratio": 0.4178,
+        "references_stripped": 205,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 3,
+        "section_count": 16,
+        "elapsed_sec": 0.0637
       },
       {
         "arxiv_id": "2609.21267",
@@ -269,147 +314,190 @@
         "compression_ratio": 0.0,
         "references_stripped": 1,
         "baseline_core_hits": 1,
-        "optimized_core_hits": 2,
+        "optimized_core_hits": 3,
         "section_count": 30,
-        "elapsed_sec": 0.2625
+        "elapsed_sec": 0.1875
       },
       {
-        "arxiv_id": "2405.20245",
-        "title": "Retrieval Augmented Structured Generation: Business Document Information Extraction As Tool Use",
+        "arxiv_id": "2011.09705",
+        "title": "Iterative Planning with Plan-Space Explanations: A Tool and User Study",
+        "primary_category": "cs.AI",
+        "pages": 8,
+        "is_two_column": true,
+        "raw_tokens": 8432,
+        "cleaned_tokens": 8062,
+        "compression_ratio": 0.0439,
+        "references_stripped": 2,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 3,
+        "section_count": 8,
+        "elapsed_sec": 0.037
+      },
+      {
+        "arxiv_id": "2309.15217",
+        "title": "Ragas: Automated Evaluation of Retrieval Augmented Generation",
         "primary_category": "cs.CL",
-        "pages": 4,
+        "pages": 8,
         "is_two_column": true,
-        "raw_tokens": 5930,
-        "cleaned_tokens": 5245,
-        "compression_ratio": 0.1156,
-        "references_stripped": 18,
-        "baseline_core_hits": 0,
-        "optimized_core_hits": 2,
-        "section_count": 10,
-        "elapsed_sec": 0.0361
+        "raw_tokens": 8406,
+        "cleaned_tokens": 5680,
+        "compression_ratio": 0.3243,
+        "references_stripped": 73,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 3,
+        "section_count": 8,
+        "elapsed_sec": 0.0364
       },
       {
-        "arxiv_id": "2503.21676",
-        "title": "How do language models learn facts? Dynamics, curricula and hallucinations",
+        "arxiv_id": "2609.31660",
+        "title": "Parser, Chunking, and Embedding Interactions in Retrieval-Augmented Generation over Indian Government Regulatory Documents",
         "primary_category": "cs.CL",
-        "pages": 41,
-        "is_two_column": true,
-        "raw_tokens": 28730,
-        "cleaned_tokens": 28705,
-        "compression_ratio": 0.0009,
-        "references_stripped": 104,
-        "baseline_core_hits": 0,
-        "optimized_core_hits": 0,
-        "section_count": 24,
-        "elapsed_sec": 0.1961
-      },
-      {
-        "arxiv_id": "2508.19294",
-        "title": "Object Detection with Multimodal Large Vision-Language Models: An In-depth Review",
-        "primary_category": "cs.CV",
-        "pages": 34,
-        "is_two_column": true,
-        "raw_tokens": 61776,
-        "cleaned_tokens": 43187,
-        "compression_ratio": 0.3009,
-        "references_stripped": 372,
-        "baseline_core_hits": 2,
-        "optimized_core_hits": 1,
-        "section_count": 30,
-        "elapsed_sec": 0.7078
-      },
-      {
-        "arxiv_id": "2612.13801",
-        "title": "MiniMax Code: Harness Engineering for Agent Efficiency",
-        "primary_category": "cs.SE",
-        "pages": 53,
-        "is_two_column": true,
-        "raw_tokens": 42136,
-        "cleaned_tokens": 41079,
-        "compression_ratio": 0.0251,
-        "references_stripped": 147,
-        "baseline_core_hits": 2,
-        "optimized_core_hits": 2,
-        "section_count": 59,
-        "elapsed_sec": 0.2105
-      },
-      {
-        "arxiv_id": "2408.05331",
-        "title": "Automated flakiness detection in quantum software bug reports",
-        "primary_category": "cs.SE",
-        "pages": 3,
-        "is_two_column": true,
-        "raw_tokens": 3588,
-        "cleaned_tokens": 2193,
-        "compression_ratio": 0.3888,
-        "references_stripped": 28,
-        "baseline_core_hits": 0,
-        "optimized_core_hits": 2,
-        "section_count": 5,
-        "elapsed_sec": 0.0324
-      },
-      {
-        "arxiv_id": "2606.24689",
-        "title": "Automated Summarization of Software Documents: An LLM-based Multi-Agent Approach",
-        "primary_category": "cs.SE",
-        "pages": 37,
-        "is_two_column": true,
-        "raw_tokens": 20916,
-        "cleaned_tokens": 17537,
-        "compression_ratio": 0.1615,
-        "references_stripped": 55,
-        "baseline_core_hits": 2,
-        "optimized_core_hits": 2,
-        "section_count": 26,
-        "elapsed_sec": 0.1351
+        "pages": 17,
+        "is_two_column": false,
+        "raw_tokens": 8737,
+        "cleaned_tokens": 7769,
+        "compression_ratio": 0.1108,
+        "references_stripped": 27,
+        "baseline_core_hits": 1,
+        "optimized_core_hits": 3,
+        "section_count": 17,
+        "elapsed_sec": 0.0571
       }
     ]
   },
   "citation_grounding": {
-    "passed": 299,
+    "passed": 264,
     "total": 300,
-    "accuracy": 0.9967,
+    "accuracy": 0.88,
     "by_category": [
       {
         "category": "clean_grounded",
-        "passed": 50,
+        "passed": 47,
         "total": 50,
-        "accuracy": 1.0
+        "accuracy": 0.94
       },
       {
         "category": "fabricated_arxiv_id",
-        "passed": 50,
+        "passed": 45,
         "total": 50,
-        "accuracy": 1.0
+        "accuracy": 0.9
       },
       {
         "category": "author_year_mismatch",
-        "passed": 49,
+        "passed": 37,
         "total": 50,
-        "accuracy": 0.98
+        "accuracy": 0.74
       },
       {
         "category": "page_anchor_out_of_bounds",
-        "passed": 50,
+        "passed": 42,
         "total": 50,
-        "accuracy": 1.0
+        "accuracy": 0.84
       },
       {
         "category": "cross_paper_unretrieved",
-        "passed": 50,
+        "passed": 45,
         "total": 50,
-        "accuracy": 1.0
+        "accuracy": 0.9
       },
       {
         "category": "uncited_draft",
-        "passed": 50,
+        "passed": 48,
         "total": 50,
-        "accuracy": 1.0
+        "accuracy": 0.96
       }
     ],
     "failures": [
       {
+        "id": "cg_clean_048",
+        "category": "clean_grounded",
+        "expected_status": "verified",
+        "actual_status": "warning",
+        "expected_issue": null,
+        "actual_issues": [
+          "author_year_mismatch"
+        ]
+      },
+      {
+        "id": "cg_clean_049",
+        "category": "clean_grounded",
+        "expected_status": "verified",
+        "actual_status": "warning",
+        "expected_issue": null,
+        "actual_issues": [
+          "author_year_mismatch"
+        ]
+      },
+      {
+        "id": "cg_clean_050",
+        "category": "clean_grounded",
+        "expected_status": "verified",
+        "actual_status": "warning",
+        "expected_issue": null,
+        "actual_issues": [
+          "author_year_mismatch"
+        ]
+      },
+      {
+        "id": "cg_fabricated_046",
+        "category": "fabricated_arxiv_id",
+        "expected_status": "warning",
+        "actual_status": "uncited",
+        "expected_issue": "fabricated_arxiv_id",
+        "actual_issues": [
+          "uncited"
+        ]
+      },
+      {
+        "id": "cg_fabricated_047",
+        "category": "fabricated_arxiv_id",
+        "expected_status": "warning",
+        "actual_status": "uncited",
+        "expected_issue": "fabricated_arxiv_id",
+        "actual_issues": [
+          "uncited"
+        ]
+      },
+      {
+        "id": "cg_fabricated_048",
+        "category": "fabricated_arxiv_id",
+        "expected_status": "warning",
+        "actual_status": "uncited",
+        "expected_issue": "fabricated_arxiv_id",
+        "actual_issues": [
+          "uncited"
+        ]
+      },
+      {
+        "id": "cg_fabricated_049",
+        "category": "fabricated_arxiv_id",
+        "expected_status": "warning",
+        "actual_status": "uncited",
+        "expected_issue": "fabricated_arxiv_id",
+        "actual_issues": [
+          "uncited"
+        ]
+      },
+      {
+        "id": "cg_fabricated_050",
+        "category": "fabricated_arxiv_id",
+        "expected_status": "warning",
+        "actual_status": "uncited",
+        "expected_issue": "fabricated_arxiv_id",
+        "actual_issues": [
+          "uncited"
+        ]
+      },
+      {
         "id": "cg_mismatch_032",
+        "category": "author_year_mismatch",
+        "expected_status": "warning",
+        "actual_status": "verified",
+        "expected_issue": "author_year_mismatch",
+        "actual_issues": []
+      },
+      {
+        "id": "cg_mismatch_039",
         "category": "author_year_mismatch",
         "expected_status": "warning",
         "actual_status": "verified",
@@ -456,8 +544,8 @@
     "total_events_published": 1000,
     "dropped_events": 0,
     "replay_delivery_rate": 1.0,
-    "p50_ms": 60.39,
-    "p95_ms": 60.52
+    "p50_ms": 51.53,
+    "p95_ms": 51.65
   },
   "live_pipeline": {
     "cases": [

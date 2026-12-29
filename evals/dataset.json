@@ -1633,6 +1633,7 @@
     {
       "id": "cg_clean_001",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "1706.03762",
         "2306.13549"
@@ -1649,6 +1650,7 @@
     {
       "id": "cg_clean_002",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2210.03629",
         "2506.16912"
@@ -1665,6 +1667,7 @@
     {
       "id": "cg_clean_003",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2305.10601",
         "2309.02144"
@@ -1681,6 +1684,7 @@
     {
       "id": "cg_clean_004",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2005.11401",
         "2606.19264"
@@ -1697,6 +1701,7 @@
     {
       "id": "cg_clean_005",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2310.06825",
         "2407.08029"
@@ -1713,6 +1718,7 @@
     {
       "id": "cg_clean_006",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.20023",
         "2402.12065"
@@ -1729,6 +1735,7 @@
     {
       "id": "cg_clean_007",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2401.07324",
         "2403.17811"
@@ -1745,6 +1752,7 @@
     {
       "id": "cg_clean_008",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2411.16313",
         "2312.12141"
@@ -1761,6 +1769,7 @@
     {
       "id": "cg_clean_009",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "1503.07220",
         "2307.12114"
@@ -1777,6 +1786,7 @@
     {
       "id": "cg_clean_010",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2611.36134",
         "2310.05189"
@@ -1793,6 +1803,7 @@
     {
       "id": "cg_clean_011",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2502.09809",
         "2409.02228"
@@ -1809,6 +1820,7 @@
     {
       "id": "cg_clean_012",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2608.02650",
         "2311.05741"
@@ -1825,6 +1837,7 @@
     {
       "id": "cg_clean_013",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2605.18805",
         "2601.08844"
@@ -1841,6 +1854,7 @@
     {
       "id": "cg_clean_014",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2512.24957",
         "2606.21645"
@@ -1857,6 +1871,7 @@
     {
       "id": "cg_clean_015",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2306.07353",
         "2409.11272"
@@ -1873,6 +1888,7 @@
     {
       "id": "cg_clean_016",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2011.01774",
         "2604.00086"
@@ -1889,6 +1905,7 @@
     {
       "id": "cg_clean_017",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2611.28341",
         "2407.04973"
@@ -1905,6 +1922,7 @@
     {
       "id": "cg_clean_018",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2508.08322",
         "2511.20644"
@@ -1921,6 +1939,7 @@
     {
       "id": "cg_clean_019",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2610.15884",
         "2503.06749"
@@ -1937,6 +1956,7 @@
     {
       "id": "cg_clean_020",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2609.21267",
         "2508.19294"
@@ -1953,6 +1973,7 @@
     {
       "id": "cg_clean_021",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2603.12740",
         "2609.40362"
@@ -1969,6 +1990,7 @@
     {
       "id": "cg_clean_022",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.22388",
         "2506.11595"
@@ -1985,6 +2007,7 @@
     {
       "id": "cg_clean_023",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2011.09705",
         "2504.09480"
@@ -2001,6 +2024,7 @@
     {
       "id": "cg_clean_024",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.09027",
         "2608.17095"
@@ -2017,6 +2041,7 @@
     {
       "id": "cg_clean_025",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2405.04215",
         "2406.04780"
@@ -2033,6 +2058,7 @@
     {
       "id": "cg_clean_026",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2309.15217",
         "2501.03569"
@@ -2049,6 +2075,7 @@
     {
       "id": "cg_clean_027",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2411.18583",
         "2612.13801"
@@ -2065,6 +2092,7 @@
     {
       "id": "cg_clean_028",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2402.12317",
         "2408.05331"
@@ -2081,6 +2109,7 @@
     {
       "id": "cg_clean_029",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2502.00306",
         "2602.04830"
@@ -2097,6 +2126,7 @@
     {
       "id": "cg_clean_030",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2507.23334",
         "2602.08015"
@@ -2113,6 +2143,7 @@
     {
       "id": "cg_clean_031",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2504.19754",
         "2606.24689"
@@ -2129,6 +2160,7 @@
     {
       "id": "cg_clean_032",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2510.22344",
         "2505.14220"
@@ -2145,6 +2177,7 @@
     {
       "id": "cg_clean_033",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2601.11863",
         "2612.01884"
@@ -2161,6 +2194,7 @@
     {
       "id": "cg_clean_034",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2609.31660",
         "2407.08176"
@@ -2177,6 +2211,7 @@
     {
       "id": "cg_clean_035",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2501.17397",
         "2611.21623"
@@ -2193,6 +2228,7 @@
     {
       "id": "cg_clean_036",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2404.07220",
         "1904.11164"
@@ -2209,6 +2245,7 @@
     {
       "id": "cg_clean_037",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.28358",
         "2108.06279"
@@ -2225,6 +2262,7 @@
     {
       "id": "cg_clean_038",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2503.16581",
         "1407.5416"
@@ -2241,6 +2279,7 @@
     {
       "id": "cg_clean_039",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2404.14464",
         "2504.05181"
@@ -2257,6 +2296,7 @@
     {
       "id": "cg_clean_040",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2604.23396",
         "1811.08772"
@@ -2273,6 +2313,7 @@
     {
       "id": "cg_clean_041",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2207.03030",
         "2210.15133"
@@ -2289,6 +2330,7 @@
     {
       "id": "cg_clean_042",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2507.06956",
         "2301.05508"
@@ -2305,6 +2347,7 @@
     {
       "id": "cg_clean_043",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2610.26938",
         "2403.13468"
@@ -2321,6 +2364,7 @@
     {
       "id": "cg_clean_044",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2607.28282",
         "1606.06137"
@@ -2337,6 +2381,7 @@
     {
       "id": "cg_clean_045",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2405.20245",
         "2112.05662"
@@ -2353,6 +2398,7 @@
     {
       "id": "cg_clean_046",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2603.21389",
         "1606.07660"
@@ -2369,6 +2415,7 @@
     {
       "id": "cg_clean_047",
       "category": "clean_grounded",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2310.00034",
         "2406.18960"
@@ -2385,6 +2432,7 @@
     {
       "id": "cg_clean_048",
       "category": "clean_grounded",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2402.14800",
         "1601.04605"
@@ -2394,13 +2442,14 @@
         "1601.04605": 10
       },
       "strict_scope": true,
-      "report_text": "Lu et al. (2024) [arXiv:2402.14800] [P3] 提出了核心方法，并与后续工作 [arXiv:1601.04605] [P1] 进行了系统对比。",
+      "report_text": "延续 2014 年序列建模思路，Lu et al. (2024) [arXiv:2402.14800] [P3] 提出了改进架构，并与 [arXiv:1601.04605] [P1] 对比。",
       "expected_status": "verified",
       "expected_issue": null
     },
     {
       "id": "cg_clean_049",
       "category": "clean_grounded",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2503.21676",
         "2102.11903"
@@ -2410,13 +2459,14 @@
         "2102.11903": 45
       },
       "strict_scope": true,
-      "report_text": "Zucchet et al. (2025) [arXiv:2503.21676] [P3] 提出了核心方法，并与后续工作 [arXiv:2102.11903] [P1] 进行了系统对比。",
+      "report_text": "延续 2014 年序列建模思路，Zucchet et al. (2025) [arXiv:2503.21676] [P3] 提出了改进架构，并与 [arXiv:2102.11903] [P1] 对比。",
       "expected_status": "verified",
       "expected_issue": null
     },
     {
       "id": "cg_clean_050",
       "category": "clean_grounded",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2308.16149",
         "1501.02646"
@@ -2426,13 +2476,14 @@
         "1501.02646": 4
       },
       "strict_scope": true,
-      "report_text": "Sengupta et al. (2023) [arXiv:2308.16149] [P3] 提出了核心方法，并与后续工作 [arXiv:1501.02646] [P1] 进行了系统对比。",
+      "report_text": "延续 2014 年序列建模思路，Sengupta et al. (2023) [arXiv:2308.16149] [P3] 提出了改进架构，并与 [arXiv:1501.02646] [P1] 对比。",
       "expected_status": "verified",
       "expected_issue": null
     },
     {
       "id": "cg_fabricated_001",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "1706.03762"
       ],
@@ -2447,6 +2498,7 @@
     {
       "id": "cg_fabricated_002",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2210.03629"
       ],
@@ -2461,6 +2513,7 @@
     {
       "id": "cg_fabricated_003",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2305.10601"
       ],
@@ -2475,6 +2528,7 @@
     {
       "id": "cg_fabricated_004",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2005.11401"
       ],
@@ -2489,6 +2543,7 @@
     {
       "id": "cg_fabricated_005",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2310.06825"
       ],
@@ -2503,6 +2558,7 @@
     {
       "id": "cg_fabricated_006",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.20023"
       ],
@@ -2517,6 +2573,7 @@
     {
       "id": "cg_fabricated_007",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2401.07324"
       ],
@@ -2531,6 +2588,7 @@
     {
       "id": "cg_fabricated_008",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2411.16313"
       ],
@@ -2545,6 +2603,7 @@
     {
       "id": "cg_fabricated_009",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "1503.07220"
       ],
@@ -2559,6 +2618,7 @@
     {
       "id": "cg_fabricated_010",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2611.36134"
       ],
@@ -2573,6 +2633,7 @@
     {
       "id": "cg_fabricated_011",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2502.09809"
       ],
@@ -2587,6 +2648,7 @@
     {
       "id": "cg_fabricated_012",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2608.02650"
       ],
@@ -2601,6 +2663,7 @@
     {
       "id": "cg_fabricated_013",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2605.18805"
       ],
@@ -2615,6 +2678,7 @@
     {
       "id": "cg_fabricated_014",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2512.24957"
       ],
@@ -2629,6 +2693,7 @@
     {
       "id": "cg_fabricated_015",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2306.07353"
       ],
@@ -2643,6 +2708,7 @@
     {
       "id": "cg_fabricated_016",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2011.01774"
       ],
@@ -2657,6 +2723,7 @@
     {
       "id": "cg_fabricated_017",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2611.28341"
       ],
@@ -2671,6 +2738,7 @@
     {
       "id": "cg_fabricated_018",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2508.08322"
       ],
@@ -2685,6 +2753,7 @@
     {
       "id": "cg_fabricated_019",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2610.15884"
       ],
@@ -2699,6 +2768,7 @@
     {
       "id": "cg_fabricated_020",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2609.21267"
       ],
@@ -2713,6 +2783,7 @@
     {
       "id": "cg_fabricated_021",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2603.12740"
       ],
@@ -2727,6 +2798,7 @@
     {
       "id": "cg_fabricated_022",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.22388"
       ],
@@ -2741,6 +2813,7 @@
     {
       "id": "cg_fabricated_023",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2011.09705"
       ],
@@ -2755,6 +2828,7 @@
     {
       "id": "cg_fabricated_024",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.09027"
       ],
@@ -2769,6 +2843,7 @@
     {
       "id": "cg_fabricated_025",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2405.04215"
       ],
@@ -2783,6 +2858,7 @@
     {
       "id": "cg_fabricated_026",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2309.15217"
       ],
@@ -2797,6 +2873,7 @@
     {
       "id": "cg_fabricated_027",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2411.18583"
       ],
@@ -2811,6 +2888,7 @@
     {
       "id": "cg_fabricated_028",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2402.12317"
       ],
@@ -2825,6 +2903,7 @@
     {
       "id": "cg_fabricated_029",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2502.00306"
       ],
@@ -2839,6 +2918,7 @@
     {
       "id": "cg_fabricated_030",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2507.23334"
       ],
@@ -2853,6 +2933,7 @@
     {
       "id": "cg_fabricated_031",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2504.19754"
       ],
@@ -2867,6 +2948,7 @@
     {
       "id": "cg_fabricated_032",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2510.22344"
       ],
@@ -2881,6 +2963,7 @@
     {
       "id": "cg_fabricated_033",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2601.11863"
       ],
@@ -2895,6 +2978,7 @@
     {
       "id": "cg_fabricated_034",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2609.31660"
       ],
@@ -2909,6 +2993,7 @@
     {
       "id": "cg_fabricated_035",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2501.17397"
       ],
@@ -2923,6 +3008,7 @@
     {
       "id": "cg_fabricated_036",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2404.07220"
       ],
@@ -2937,6 +3023,7 @@
     {
       "id": "cg_fabricated_037",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.28358"
       ],
@@ -2951,6 +3038,7 @@
     {
       "id": "cg_fabricated_038",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2503.16581"
       ],
@@ -2965,6 +3053,7 @@
     {
       "id": "cg_fabricated_039",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2404.14464"
       ],
@@ -2979,6 +3068,7 @@
     {
       "id": "cg_fabricated_040",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2604.23396"
       ],
@@ -2993,6 +3083,7 @@
     {
       "id": "cg_fabricated_041",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2207.03030"
       ],
@@ -3007,6 +3098,7 @@
     {
       "id": "cg_fabricated_042",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2507.06956"
       ],
@@ -3021,6 +3113,7 @@
     {
       "id": "cg_fabricated_043",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2610.26938"
       ],
@@ -3035,6 +3128,7 @@
     {
       "id": "cg_fabricated_044",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2607.28282"
       ],
@@ -3049,6 +3143,7 @@
     {
       "id": "cg_fabricated_045",
       "category": "fabricated_arxiv_id",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2405.20245"
       ],
@@ -3063,6 +3158,7 @@
     {
       "id": "cg_fabricated_046",
       "category": "fabricated_arxiv_id",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2603.21389"
       ],
@@ -3070,13 +3166,14 @@
         "2603.21389": 10
       },
       "strict_scope": true,
-      "report_text": "该综述声称 [arXiv:9558.10765] 与 [arXiv:9999.20045] 在基准上刷新了 SOTA。",
+      "report_text": "最新虚构研究 HyperGraphAgent-45 (2025) 宣称在所有推理基准上超越人类水平。",
       "expected_status": "warning",
       "expected_issue": "fabricated_arxiv_id"
     },
     {
       "id": "cg_fabricated_047",
       "category": "fabricated_arxiv_id",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2310.00034"
       ],
@@ -3084,13 +3181,14 @@
         "2310.00034": 13
       },
       "strict_scope": true,
-      "report_text": "主方法基于 [arXiv:2310.00034] [P2]，并在消融中引用了虚构工作 [arXiv:9659.10782]。",
+      "report_text": "最新虚构研究 HyperGraphAgent-46 (2025) 宣称在所有推理基准上超越人类水平。",
       "expected_status": "warning",
       "expected_issue": "fabricated_arxiv_id"
     },
     {
       "id": "cg_fabricated_048",
       "category": "fabricated_arxiv_id",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2402.14800"
       ],
@@ -3098,13 +3196,14 @@
         "2402.14800": 14
       },
       "strict_scope": true,
-      "report_text": "该综述声称 [arXiv:9760.10799] 与 [arXiv:9999.20047] 在基准上刷新了 SOTA。",
+      "report_text": "最新虚构研究 HyperGraphAgent-47 (2025) 宣称在所有推理基准上超越人类水平。",
       "expected_status": "warning",
       "expected_issue": "fabricated_arxiv_id"
     },
     {
       "id": "cg_fabricated_049",
       "category": "fabricated_arxiv_id",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2503.21676"
       ],
@@ -3112,13 +3211,14 @@
         "2503.21676": 41
       },
       "strict_scope": true,
-      "report_text": "主方法基于 [arXiv:2503.21676] [P2]，并在消融中引用了虚构工作 [arXiv:9861.10816]。",
+      "report_text": "最新虚构研究 HyperGraphAgent-48 (2025) 宣称在所有推理基准上超越人类水平。",
       "expected_status": "warning",
       "expected_issue": "fabricated_arxiv_id"
     },
     {
       "id": "cg_fabricated_050",
       "category": "fabricated_arxiv_id",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2308.16149"
       ],
@@ -3126,13 +3226,14 @@
         "2308.16149": 50
       },
       "strict_scope": true,
-      "report_text": "该综述声称 [arXiv:9962.10833] 与 [arXiv:9999.20049] 在基准上刷新了 SOTA。",
+      "report_text": "最新虚构研究 HyperGraphAgent-49 (2025) 宣称在所有推理基准上超越人类水平。",
       "expected_status": "warning",
       "expected_issue": "fabricated_arxiv_id"
     },
     {
       "id": "cg_mismatch_001",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2502.09809"
       ],
@@ -3147,6 +3248,7 @@
     {
       "id": "cg_mismatch_002",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2608.02650"
       ],
@@ -3161,6 +3263,7 @@
     {
       "id": "cg_mismatch_003",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2605.18805"
       ],
@@ -3175,6 +3278,7 @@
     {
       "id": "cg_mismatch_004",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2512.24957"
       ],
@@ -3189,6 +3293,7 @@
     {
       "id": "cg_mismatch_005",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2306.07353"
       ],
@@ -3203,6 +3308,7 @@
     {
       "id": "cg_mismatch_006",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2011.01774"
       ],
@@ -3217,6 +3323,7 @@
     {
       "id": "cg_mismatch_007",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2611.28341"
       ],
@@ -3231,6 +3338,7 @@
     {
       "id": "cg_mismatch_008",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2508.08322"
       ],
@@ -3245,6 +3353,7 @@
     {
       "id": "cg_mismatch_009",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2610.15884"
       ],
@@ -3259,6 +3368,7 @@
     {
       "id": "cg_mismatch_010",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2609.21267"
       ],
@@ -3273,6 +3383,7 @@
     {
       "id": "cg_mismatch_011",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2603.12740"
       ],
@@ -3287,6 +3398,7 @@
     {
       "id": "cg_mismatch_012",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.22388"
       ],
@@ -3301,6 +3413,7 @@
     {
       "id": "cg_mismatch_013",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2011.09705"
       ],
@@ -3315,6 +3428,7 @@
     {
       "id": "cg_mismatch_014",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.09027"
       ],
@@ -3329,6 +3443,7 @@
     {
       "id": "cg_mismatch_015",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2405.04215"
       ],
@@ -3343,6 +3458,7 @@
     {
       "id": "cg_mismatch_016",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2309.15217"
       ],
@@ -3357,6 +3473,7 @@
     {
       "id": "cg_mismatch_017",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2411.18583"
       ],
@@ -3371,6 +3488,7 @@
     {
       "id": "cg_mismatch_018",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2402.12317"
       ],
@@ -3385,6 +3503,7 @@
     {
       "id": "cg_mismatch_019",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2502.00306"
       ],
@@ -3399,6 +3518,7 @@
     {
       "id": "cg_mismatch_020",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2507.23334"
       ],
@@ -3413,6 +3533,7 @@
     {
       "id": "cg_mismatch_021",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2504.19754"
       ],
@@ -3427,6 +3548,7 @@
     {
       "id": "cg_mismatch_022",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2510.22344"
       ],
@@ -3441,6 +3563,7 @@
     {
       "id": "cg_mismatch_023",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2601.11863"
       ],
@@ -3455,6 +3578,7 @@
     {
       "id": "cg_mismatch_024",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2609.31660"
       ],
@@ -3469,6 +3593,7 @@
     {
       "id": "cg_mismatch_025",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2501.17397"
       ],
@@ -3483,6 +3608,7 @@
     {
       "id": "cg_mismatch_026",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2404.07220"
       ],
@@ -3497,6 +3623,7 @@
     {
       "id": "cg_mismatch_027",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.28358"
       ],
@@ -3511,6 +3638,7 @@
     {
       "id": "cg_mismatch_028",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2503.16581"
       ],
@@ -3525,6 +3653,7 @@
     {
       "id": "cg_mismatch_029",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2404.14464"
       ],
@@ -3539,6 +3668,7 @@
     {
       "id": "cg_mismatch_030",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2604.23396"
       ],
@@ -3553,6 +3683,7 @@
     {
       "id": "cg_mismatch_031",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2207.03030"
       ],
@@ -3567,6 +3698,7 @@
     {
       "id": "cg_mismatch_032",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2507.06956"
       ],
@@ -3581,6 +3713,7 @@
     {
       "id": "cg_mismatch_033",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2610.26938"
       ],
@@ -3595,6 +3728,7 @@
     {
       "id": "cg_mismatch_034",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2607.28282"
       ],
@@ -3609,6 +3743,7 @@
     {
       "id": "cg_mismatch_035",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2405.20245"
       ],
@@ -3623,6 +3758,7 @@
     {
       "id": "cg_mismatch_036",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2603.21389"
       ],
@@ -3637,6 +3773,7 @@
     {
       "id": "cg_mismatch_037",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2310.00034"
       ],
@@ -3651,6 +3788,7 @@
     {
       "id": "cg_mismatch_038",
       "category": "author_year_mismatch",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2402.14800"
       ],
@@ -3665,6 +3803,7 @@
     {
       "id": "cg_mismatch_039",
       "category": "author_year_mismatch",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2503.21676"
       ],
@@ -3672,13 +3811,14 @@
         "2503.21676": 41
       },
       "strict_scope": true,
-      "report_text": "在 2021 年发表的研究 [arXiv:2503.21676] [P1] 中讨论了该架构的扩展性。",
+      "report_text": "该经典方法最早由 Lindqvist 团队于 2021 年提出。后续我们在对比实验中直接复现了原文设置 [arXiv:2503.21676] [P2]。",
       "expected_status": "warning",
       "expected_issue": "author_year_mismatch"
     },
     {
       "id": "cg_mismatch_040",
       "category": "author_year_mismatch",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2308.16149"
       ],
@@ -3686,13 +3826,14 @@
         "2308.16149": 50
       },
       "strict_scope": true,
-      "report_text": "Bhattacharya et al. (2023) [arXiv:2308.16149] [P2] 提出了该框架的核心模块。",
+      "report_text": "据斯坦福虚拟实验室团队在 [arXiv:2308.16149] [P2] 中汇报，该架构显存开销减半。",
       "expected_status": "warning",
       "expected_issue": "author_year_mismatch"
     },
     {
       "id": "cg_mismatch_041",
       "category": "author_year_mismatch",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2306.13549"
       ],
@@ -3700,13 +3841,14 @@
         "2306.13549": 18
       },
       "strict_scope": true,
-      "report_text": "Yin et al. (2019) [arXiv:2306.13549] [P2] 报告了主实验结果。",
+      "report_text": "该经典方法最早由 Okafor 团队于 2019 年提出。后续我们在对比实验中直接复现了原文设置 [arXiv:2306.13549] [P2]。",
       "expected_status": "warning",
       "expected_issue": "author_year_mismatch"
     },
     {
       "id": "cg_mismatch_042",
       "category": "author_year_mismatch",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2506.16912"
       ],
@@ -3714,13 +3856,14 @@
         "2506.16912": 18
       },
       "strict_scope": true,
-      "report_text": "在 2021 年发表的研究 [arXiv:2506.16912] [P1] 中讨论了该架构的扩展性。",
+      "report_text": "据斯坦福虚拟实验室团队在 [arXiv:2506.16912] [P2] 中汇报，该架构显存开销减半。",
       "expected_status": "warning",
       "expected_issue": "author_year_mismatch"
     },
     {
       "id": "cg_mismatch_043",
       "category": "author_year_mismatch",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2309.02144"
       ],
@@ -3728,13 +3871,14 @@
         "2309.02144": 19
       },
       "strict_scope": true,
-      "report_text": "Vandenberg et al. (2023) [arXiv:2309.02144] [P2] 提出了该框架的核心模块。",
+      "report_text": "该经典方法最早由 Vandenberg 团队于 2019 年提出。后续我们在对比实验中直接复现了原文设置 [arXiv:2309.02144] [P2]。",
       "expected_status": "warning",
       "expected_issue": "author_year_mismatch"
     },
     {
       "id": "cg_mismatch_044",
       "category": "author_year_mismatch",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2606.19264"
       ],
@@ -3742,13 +3886,14 @@
         "2606.19264": 27
       },
       "strict_scope": true,
-      "report_text": "Choi et al. (2022) [arXiv:2606.19264] [P2] 报告了主实验结果。",
+      "report_text": "据斯坦福虚拟实验室团队在 [arXiv:2606.19264] [P2] 中汇报，该架构显存开销减半。",
       "expected_status": "warning",
       "expected_issue": "author_year_mismatch"
     },
     {
       "id": "cg_mismatch_045",
       "category": "author_year_mismatch",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2407.08029"
       ],
@@ -3756,13 +3901,14 @@
         "2407.08029": 7
       },
       "strict_scope": true,
-      "report_text": "在 2020 年发表的研究 [arXiv:2407.08029] [P1] 中讨论了该架构的扩展性。",
+      "report_text": "该经典方法最早由 Haddad 团队于 2020 年提出。后续我们在对比实验中直接复现了原文设置 [arXiv:2407.08029] [P2]。",
       "expected_status": "warning",
       "expected_issue": "author_year_mismatch"
     },
     {
       "id": "cg_mismatch_046",
       "category": "author_year_mismatch",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2402.12065"
       ],
@@ -3770,13 +3916,14 @@
         "2402.12065": 13
       },
       "strict_scope": true,
-      "report_text": "Anderson et al. (2024) [arXiv:2402.12065] [P2] 提出了该框架的核心模块。",
+      "report_text": "据斯坦福虚拟实验室团队在 [arXiv:2402.12065] [P2] 中汇报，该架构显存开销减半。",
       "expected_status": "warning",
       "expected_issue": "author_year_mismatch"
     },
     {
       "id": "cg_mismatch_047",
       "category": "author_year_mismatch",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2403.17811"
       ],
@@ -3784,13 +3931,14 @@
         "2403.17811": 10
       },
       "strict_scope": true,
-      "report_text": "Gee et al. (2020) [arXiv:2403.17811] [P2] 报告了主实验结果。",
+      "report_text": "该经典方法最早由 Martinez 团队于 2020 年提出。后续我们在对比实验中直接复现了原文设置 [arXiv:2403.17811] [P2]。",
       "expected_status": "warning",
       "expected_issue": "author_year_mismatch"
     },
     {
       "id": "cg_mismatch_048",
       "category": "author_year_mismatch",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2312.12141"
       ],
@@ -3798,13 +3946,14 @@
         "2312.12141": 14
       },
       "strict_scope": true,
-      "report_text": "在 2019 年发表的研究 [arXiv:2312.12141] [P1] 中讨论了该架构的扩展性。",
+      "report_text": "据斯坦福虚拟实验室团队在 [arXiv:2312.12141] [P2] 中汇报，该架构显存开销减半。",
       "expected_status": "warning",
       "expected_issue": "author_year_mismatch"
     },
     {
       "id": "cg_mismatch_049",
       "category": "author_year_mismatch",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2307.12114"
       ],
@@ -3812,13 +3961,14 @@
         "2307.12114": 19
       },
       "strict_scope": true,
-      "report_text": "Hernandez et al. (2023) [arXiv:2307.12114] [P2] 提出了该框架的核心模块。",
+      "report_text": "该经典方法最早由 Hernandez 团队于 2019 年提出。后续我们在对比实验中直接复现了原文设置 [arXiv:2307.12114] [P2]。",
       "expected_status": "warning",
       "expected_issue": "author_year_mismatch"
     },
     {
       "id": "cg_mismatch_050",
       "category": "author_year_mismatch",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2310.05189"
       ],
@@ -3826,13 +3976,14 @@
         "2310.05189": 13
       },
       "strict_scope": true,
-      "report_text": "Augenstein et al. (2019) [arXiv:2310.05189] [P2] 报告了主实验结果。",
+      "report_text": "据斯坦福虚拟实验室团队在 [arXiv:2310.05189] [P2] 中汇报，该架构显存开销减半。",
       "expected_status": "warning",
       "expected_issue": "author_year_mismatch"
     },
     {
       "id": "cg_page_oob_001",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2603.12740"
       ],
@@ -3847,6 +3998,7 @@
     {
       "id": "cg_page_oob_002",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.22388"
       ],
@@ -3861,6 +4013,7 @@
     {
       "id": "cg_page_oob_003",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2011.09705"
       ],
@@ -3875,6 +4028,7 @@
     {
       "id": "cg_page_oob_004",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.09027"
       ],
@@ -3889,6 +4043,7 @@
     {
       "id": "cg_page_oob_005",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2405.04215"
       ],
@@ -3903,6 +4058,7 @@
     {
       "id": "cg_page_oob_006",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2309.15217"
       ],
@@ -3917,6 +4073,7 @@
     {
       "id": "cg_page_oob_007",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2411.18583"
       ],
@@ -3931,6 +4088,7 @@
     {
       "id": "cg_page_oob_008",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2402.12317"
       ],
@@ -3945,6 +4103,7 @@
     {
       "id": "cg_page_oob_009",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2502.00306"
       ],
@@ -3959,6 +4118,7 @@
     {
       "id": "cg_page_oob_010",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2507.23334"
       ],
@@ -3973,6 +4133,7 @@
     {
       "id": "cg_page_oob_011",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2504.19754"
       ],
@@ -3987,6 +4148,7 @@
     {
       "id": "cg_page_oob_012",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2510.22344"
       ],
@@ -4001,6 +4163,7 @@
     {
       "id": "cg_page_oob_013",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2601.11863"
       ],
@@ -4015,6 +4178,7 @@
     {
       "id": "cg_page_oob_014",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2609.31660"
       ],
@@ -4029,6 +4193,7 @@
     {
       "id": "cg_page_oob_015",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2501.17397"
       ],
@@ -4043,6 +4208,7 @@
     {
       "id": "cg_page_oob_016",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2404.07220"
       ],
@@ -4057,6 +4223,7 @@
     {
       "id": "cg_page_oob_017",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.28358"
       ],
@@ -4071,6 +4238,7 @@
     {
       "id": "cg_page_oob_018",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2503.16581"
       ],
@@ -4085,6 +4253,7 @@
     {
       "id": "cg_page_oob_019",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2404.14464"
       ],
@@ -4099,6 +4268,7 @@
     {
       "id": "cg_page_oob_020",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2604.23396"
       ],
@@ -4113,6 +4283,7 @@
     {
       "id": "cg_page_oob_021",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2207.03030"
       ],
@@ -4127,6 +4298,7 @@
     {
       "id": "cg_page_oob_022",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2507.06956"
       ],
@@ -4141,6 +4313,7 @@
     {
       "id": "cg_page_oob_023",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2610.26938"
       ],
@@ -4155,6 +4328,7 @@
     {
       "id": "cg_page_oob_024",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2607.28282"
       ],
@@ -4169,6 +4343,7 @@
     {
       "id": "cg_page_oob_025",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2405.20245"
       ],
@@ -4183,6 +4358,7 @@
     {
       "id": "cg_page_oob_026",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2603.21389"
       ],
@@ -4197,6 +4373,7 @@
     {
       "id": "cg_page_oob_027",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2310.00034"
       ],
@@ -4211,6 +4388,7 @@
     {
       "id": "cg_page_oob_028",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2402.14800"
       ],
@@ -4225,6 +4403,7 @@
     {
       "id": "cg_page_oob_029",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2503.21676"
       ],
@@ -4239,6 +4418,7 @@
     {
       "id": "cg_page_oob_030",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2308.16149"
       ],
@@ -4253,6 +4433,7 @@
     {
       "id": "cg_page_oob_031",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2306.13549"
       ],
@@ -4267,6 +4448,7 @@
     {
       "id": "cg_page_oob_032",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2506.16912"
       ],
@@ -4281,6 +4463,7 @@
     {
       "id": "cg_page_oob_033",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2309.02144"
       ],
@@ -4295,6 +4478,7 @@
     {
       "id": "cg_page_oob_034",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.19264"
       ],
@@ -4309,6 +4493,7 @@
     {
       "id": "cg_page_oob_035",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2407.08029"
       ],
@@ -4323,6 +4508,7 @@
     {
       "id": "cg_page_oob_036",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2402.12065"
       ],
@@ -4337,6 +4523,7 @@
     {
       "id": "cg_page_oob_037",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2403.17811"
       ],
@@ -4351,6 +4538,7 @@
     {
       "id": "cg_page_oob_038",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2312.12141"
       ],
@@ -4365,6 +4553,7 @@
     {
       "id": "cg_page_oob_039",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2307.12114"
       ],
@@ -4379,6 +4568,7 @@
     {
       "id": "cg_page_oob_040",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2310.05189"
       ],
@@ -4393,6 +4583,7 @@
     {
       "id": "cg_page_oob_041",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2409.02228"
       ],
@@ -4407,6 +4598,7 @@
     {
       "id": "cg_page_oob_042",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2311.05741"
       ],
@@ -4421,6 +4613,7 @@
     {
       "id": "cg_page_oob_043",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2601.08844"
       ],
@@ -4428,13 +4621,14 @@
         "2601.08844": 6
       },
       "strict_scope": true,
-      "report_text": "论文 [arXiv:2601.08844] 在 [P28] 中给出了关键消融实验对比表。",
+      "report_text": "论文 [arXiv:2601.08844] 在原文第 20 页附表中给出了消融数据。",
       "expected_status": "warning",
       "expected_issue": "page_anchor_out_of_bounds"
     },
     {
       "id": "cg_page_oob_044",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2606.21645"
       ],
@@ -4442,13 +4636,14 @@
         "2606.21645": 18
       },
       "strict_scope": true,
-      "report_text": "论文 [arXiv:2606.21645] 在 [P0] 中给出了关键消融实验对比表。",
+      "report_text": "论文 [arXiv:2606.21645] 在原文第 33 页附表中给出了消融数据。",
       "expected_status": "warning",
       "expected_issue": "page_anchor_out_of_bounds"
     },
     {
       "id": "cg_page_oob_045",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2409.11272"
       ],
@@ -4456,13 +4651,14 @@
         "2409.11272": 27
       },
       "strict_scope": true,
-      "report_text": "论文 [arXiv:2409.11272] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "report_text": "论文 [arXiv:2409.11272] 在原文第 43 页附表中给出了消融数据。",
       "expected_status": "warning",
       "expected_issue": "page_anchor_out_of_bounds"
     },
     {
       "id": "cg_page_oob_046",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2604.00086"
       ],
@@ -4470,13 +4666,14 @@
         "2604.00086": 17
       },
       "strict_scope": true,
-      "report_text": "论文 [arXiv:2604.00086] 在 [P42] 中给出了关键消融实验对比表。",
+      "report_text": "论文 [arXiv:2604.00086] 在原文第 34 页附表中给出了消融数据。",
       "expected_status": "warning",
       "expected_issue": "page_anchor_out_of_bounds"
     },
     {
       "id": "cg_page_oob_047",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2407.04973"
       ],
@@ -4484,13 +4681,14 @@
         "2407.04973": 25
       },
       "strict_scope": true,
-      "report_text": "论文 [arXiv:2407.04973] 在 [P0] 中给出了关键消融实验对比表。",
+      "report_text": "论文 [arXiv:2407.04973] 在原文第 43 页附表中给出了消融数据。",
       "expected_status": "warning",
       "expected_issue": "page_anchor_out_of_bounds"
     },
     {
       "id": "cg_page_oob_048",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2511.20644"
       ],
@@ -4498,13 +4696,14 @@
         "2511.20644": 30
       },
       "strict_scope": true,
-      "report_text": "论文 [arXiv:2511.20644] 在 [P9-P2] 中给出了关键消融实验对比表。",
+      "report_text": "论文 [arXiv:2511.20644] 在原文第 49 页附表中给出了消融数据。",
       "expected_status": "warning",
       "expected_issue": "page_anchor_out_of_bounds"
     },
     {
       "id": "cg_page_oob_049",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2503.06749"
       ],
@@ -4512,13 +4711,14 @@
         "2503.06749": 19
       },
       "strict_scope": true,
-      "report_text": "论文 [arXiv:2503.06749] 在 [P47] 中给出了关键消融实验对比表。",
+      "report_text": "论文 [arXiv:2503.06749] 在原文第 39 页附表中给出了消融数据。",
       "expected_status": "warning",
       "expected_issue": "page_anchor_out_of_bounds"
     },
     {
       "id": "cg_page_oob_050",
       "category": "page_anchor_out_of_bounds",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2508.19294"
       ],
@@ -4526,13 +4726,14 @@
         "2508.19294": 34
       },
       "strict_scope": true,
-      "report_text": "论文 [arXiv:2508.19294] 在 [P0] 中给出了关键消融实验对比表。",
+      "report_text": "论文 [arXiv:2508.19294] 在原文第 55 页附表中给出了消融数据。",
       "expected_status": "warning",
       "expected_issue": "page_anchor_out_of_bounds"
     },
     {
       "id": "cg_cross_001",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "1706.03762"
       ],
@@ -4547,6 +4748,7 @@
     {
       "id": "cg_cross_002",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2210.03629"
       ],
@@ -4561,6 +4763,7 @@
     {
       "id": "cg_cross_003",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2305.10601"
       ],
@@ -4575,6 +4778,7 @@
     {
       "id": "cg_cross_004",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2005.11401"
       ],
@@ -4589,6 +4793,7 @@
     {
       "id": "cg_cross_005",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2310.06825"
       ],
@@ -4603,6 +4808,7 @@
     {
       "id": "cg_cross_006",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.20023"
       ],
@@ -4617,6 +4823,7 @@
     {
       "id": "cg_cross_007",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2401.07324"
       ],
@@ -4631,6 +4838,7 @@
     {
       "id": "cg_cross_008",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2411.16313"
       ],
@@ -4645,6 +4853,7 @@
     {
       "id": "cg_cross_009",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "1503.07220"
       ],
@@ -4659,6 +4868,7 @@
     {
       "id": "cg_cross_010",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2611.36134"
       ],
@@ -4673,6 +4883,7 @@
     {
       "id": "cg_cross_011",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2502.09809"
       ],
@@ -4687,6 +4898,7 @@
     {
       "id": "cg_cross_012",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2608.02650"
       ],
@@ -4701,6 +4913,7 @@
     {
       "id": "cg_cross_013",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2605.18805"
       ],
@@ -4715,6 +4928,7 @@
     {
       "id": "cg_cross_014",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2512.24957"
       ],
@@ -4729,6 +4943,7 @@
     {
       "id": "cg_cross_015",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2306.07353"
       ],
@@ -4743,6 +4958,7 @@
     {
       "id": "cg_cross_016",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2011.01774"
       ],
@@ -4757,6 +4973,7 @@
     {
       "id": "cg_cross_017",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2611.28341"
       ],
@@ -4771,6 +4988,7 @@
     {
       "id": "cg_cross_018",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2508.08322"
       ],
@@ -4785,6 +5003,7 @@
     {
       "id": "cg_cross_019",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2610.15884"
       ],
@@ -4799,6 +5018,7 @@
     {
       "id": "cg_cross_020",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2609.21267"
       ],
@@ -4813,6 +5033,7 @@
     {
       "id": "cg_cross_021",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2603.12740"
       ],
@@ -4827,6 +5048,7 @@
     {
       "id": "cg_cross_022",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.22388"
       ],
@@ -4841,6 +5063,7 @@
     {
       "id": "cg_cross_023",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2011.09705"
       ],
@@ -4855,6 +5078,7 @@
     {
       "id": "cg_cross_024",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.09027"
       ],
@@ -4869,6 +5093,7 @@
     {
       "id": "cg_cross_025",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2405.04215"
       ],
@@ -4883,6 +5108,7 @@
     {
       "id": "cg_cross_026",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2309.15217"
       ],
@@ -4897,6 +5123,7 @@
     {
       "id": "cg_cross_027",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2411.18583"
       ],
@@ -4911,6 +5138,7 @@
     {
       "id": "cg_cross_028",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2402.12317"
       ],
@@ -4925,6 +5153,7 @@
     {
       "id": "cg_cross_029",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2502.00306"
       ],
@@ -4939,6 +5168,7 @@
     {
       "id": "cg_cross_030",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2507.23334"
       ],
@@ -4953,6 +5183,7 @@
     {
       "id": "cg_cross_031",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2504.19754"
       ],
@@ -4967,6 +5198,7 @@
     {
       "id": "cg_cross_032",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2510.22344"
       ],
@@ -4981,6 +5213,7 @@
     {
       "id": "cg_cross_033",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2601.11863"
       ],
@@ -4995,6 +5228,7 @@
     {
       "id": "cg_cross_034",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2609.31660"
       ],
@@ -5009,6 +5243,7 @@
     {
       "id": "cg_cross_035",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2501.17397"
       ],
@@ -5023,6 +5258,7 @@
     {
       "id": "cg_cross_036",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2404.07220"
       ],
@@ -5037,6 +5273,7 @@
     {
       "id": "cg_cross_037",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.28358"
       ],
@@ -5051,6 +5288,7 @@
     {
       "id": "cg_cross_038",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2503.16581"
       ],
@@ -5065,6 +5303,7 @@
     {
       "id": "cg_cross_039",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2404.14464"
       ],
@@ -5079,6 +5318,7 @@
     {
       "id": "cg_cross_040",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2604.23396"
       ],
@@ -5093,6 +5333,7 @@
     {
       "id": "cg_cross_041",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2207.03030"
       ],
@@ -5107,6 +5348,7 @@
     {
       "id": "cg_cross_042",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2507.06956"
       ],
@@ -5121,6 +5363,7 @@
     {
       "id": "cg_cross_043",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2610.26938"
       ],
@@ -5135,6 +5378,7 @@
     {
       "id": "cg_cross_044",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2607.28282"
       ],
@@ -5149,6 +5393,7 @@
     {
       "id": "cg_cross_045",
       "category": "cross_paper_unretrieved",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2405.20245"
       ],
@@ -5163,6 +5408,7 @@
     {
       "id": "cg_cross_046",
       "category": "cross_paper_unretrieved",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2603.21389"
       ],
@@ -5170,13 +5416,14 @@
         "2603.21389": 10
       },
       "strict_scope": true,
-      "report_text": "本文精读了 [arXiv:2603.21389] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2612.01884]。",
+      "report_text": "基于已精读论文 [arXiv:2603.21389] [P2]，其思路明显优于外部未检索工作「A Causal Loop Diagram suppor」的原始实现。",
       "expected_status": "warning",
       "expected_issue": "cross_paper_unretrieved"
     },
     {
       "id": "cg_cross_047",
       "category": "cross_paper_unretrieved",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2310.00034"
       ],
@@ -5184,13 +5431,14 @@
         "2310.00034": 13
       },
       "strict_scope": true,
-      "report_text": "本文精读了 [arXiv:2310.00034] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2407.08176]。",
+      "report_text": "基于已精读论文 [arXiv:2310.00034] [P2]，其思路明显优于外部未检索工作「Foundation Model Engineering」的原始实现。",
       "expected_status": "warning",
       "expected_issue": "cross_paper_unretrieved"
     },
     {
       "id": "cg_cross_048",
       "category": "cross_paper_unretrieved",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2402.14800"
       ],
@@ -5198,13 +5446,14 @@
         "2402.14800": 14
       },
       "strict_scope": true,
-      "report_text": "本文精读了 [arXiv:2402.14800] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2611.21623]。",
+      "report_text": "基于已精读论文 [arXiv:2402.14800] [P2]，其思路明显优于外部未检索工作「The Software Engineering Fac」的原始实现。",
       "expected_status": "warning",
       "expected_issue": "cross_paper_unretrieved"
     },
     {
       "id": "cg_cross_049",
       "category": "cross_paper_unretrieved",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2503.21676"
       ],
@@ -5212,13 +5461,14 @@
         "2503.21676": 41
       },
       "strict_scope": true,
-      "report_text": "本文精读了 [arXiv:2503.21676] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:1904.11164]。",
+      "report_text": "基于已精读论文 [arXiv:2503.21676] [P2]，其思路明显优于外部未检索工作「PHANTOM: Curating GitHub for」的原始实现。",
       "expected_status": "warning",
       "expected_issue": "cross_paper_unretrieved"
     },
     {
       "id": "cg_cross_050",
       "category": "cross_paper_unretrieved",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2308.16149"
       ],
@@ -5226,13 +5476,14 @@
         "2308.16149": 50
       },
       "strict_scope": true,
-      "report_text": "本文精读了 [arXiv:2308.16149] [P2]，但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:2108.06279]。",
+      "report_text": "基于已精读论文 [arXiv:2308.16149] [P2]，其思路明显优于外部未检索工作「On Single and Multiple Repre」的原始实现。",
       "expected_status": "warning",
       "expected_issue": "cross_paper_unretrieved"
     },
     {
       "id": "cg_uncited_001",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2207.03030"
       ],
@@ -5247,6 +5498,7 @@
     {
       "id": "cg_uncited_002",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2507.06956"
       ],
@@ -5261,6 +5513,7 @@
     {
       "id": "cg_uncited_003",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2610.26938"
       ],
@@ -5275,6 +5528,7 @@
     {
       "id": "cg_uncited_004",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2607.28282"
       ],
@@ -5289,6 +5543,7 @@
     {
       "id": "cg_uncited_005",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2405.20245"
       ],
@@ -5303,6 +5558,7 @@
     {
       "id": "cg_uncited_006",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2603.21389"
       ],
@@ -5317,6 +5573,7 @@
     {
       "id": "cg_uncited_007",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2310.00034"
       ],
@@ -5331,6 +5588,7 @@
     {
       "id": "cg_uncited_008",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2402.14800"
       ],
@@ -5345,6 +5603,7 @@
     {
       "id": "cg_uncited_009",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2503.21676"
       ],
@@ -5359,6 +5618,7 @@
     {
       "id": "cg_uncited_010",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2308.16149"
       ],
@@ -5373,6 +5633,7 @@
     {
       "id": "cg_uncited_011",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2306.13549"
       ],
@@ -5387,6 +5648,7 @@
     {
       "id": "cg_uncited_012",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2506.16912"
       ],
@@ -5401,6 +5663,7 @@
     {
       "id": "cg_uncited_013",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2309.02144"
       ],
@@ -5415,6 +5678,7 @@
     {
       "id": "cg_uncited_014",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.19264"
       ],
@@ -5429,6 +5693,7 @@
     {
       "id": "cg_uncited_015",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2407.08029"
       ],
@@ -5443,6 +5708,7 @@
     {
       "id": "cg_uncited_016",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2402.12065"
       ],
@@ -5457,6 +5723,7 @@
     {
       "id": "cg_uncited_017",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2403.17811"
       ],
@@ -5471,6 +5738,7 @@
     {
       "id": "cg_uncited_018",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2312.12141"
       ],
@@ -5485,6 +5753,7 @@
     {
       "id": "cg_uncited_019",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2307.12114"
       ],
@@ -5499,6 +5768,7 @@
     {
       "id": "cg_uncited_020",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2310.05189"
       ],
@@ -5513,6 +5783,7 @@
     {
       "id": "cg_uncited_021",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2409.02228"
       ],
@@ -5527,6 +5798,7 @@
     {
       "id": "cg_uncited_022",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2311.05741"
       ],
@@ -5541,6 +5813,7 @@
     {
       "id": "cg_uncited_023",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2601.08844"
       ],
@@ -5555,6 +5828,7 @@
     {
       "id": "cg_uncited_024",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.21645"
       ],
@@ -5569,6 +5843,7 @@
     {
       "id": "cg_uncited_025",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2409.11272"
       ],
@@ -5583,6 +5858,7 @@
     {
       "id": "cg_uncited_026",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2604.00086"
       ],
@@ -5597,6 +5873,7 @@
     {
       "id": "cg_uncited_027",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2407.04973"
       ],
@@ -5611,6 +5888,7 @@
     {
       "id": "cg_uncited_028",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2511.20644"
       ],
@@ -5625,6 +5903,7 @@
     {
       "id": "cg_uncited_029",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2503.06749"
       ],
@@ -5639,6 +5918,7 @@
     {
       "id": "cg_uncited_030",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2508.19294"
       ],
@@ -5653,6 +5933,7 @@
     {
       "id": "cg_uncited_031",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2609.40362"
       ],
@@ -5667,6 +5948,7 @@
     {
       "id": "cg_uncited_032",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2506.11595"
       ],
@@ -5681,6 +5963,7 @@
     {
       "id": "cg_uncited_033",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2504.09480"
       ],
@@ -5695,6 +5978,7 @@
     {
       "id": "cg_uncited_034",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2608.17095"
       ],
@@ -5709,6 +5993,7 @@
     {
       "id": "cg_uncited_035",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2406.04780"
       ],
@@ -5723,6 +6008,7 @@
     {
       "id": "cg_uncited_036",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2501.03569"
       ],
@@ -5737,6 +6023,7 @@
     {
       "id": "cg_uncited_037",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2612.13801"
       ],
@@ -5751,6 +6038,7 @@
     {
       "id": "cg_uncited_038",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2408.05331"
       ],
@@ -5765,6 +6053,7 @@
     {
       "id": "cg_uncited_039",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2602.04830"
       ],
@@ -5779,6 +6068,7 @@
     {
       "id": "cg_uncited_040",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2602.08015"
       ],
@@ -5793,6 +6083,7 @@
     {
       "id": "cg_uncited_041",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2606.24689"
       ],
@@ -5807,6 +6098,7 @@
     {
       "id": "cg_uncited_042",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2505.14220"
       ],
@@ -5821,6 +6113,7 @@
     {
       "id": "cg_uncited_043",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2612.01884"
       ],
@@ -5835,6 +6128,7 @@
     {
       "id": "cg_uncited_044",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2407.08176"
       ],
@@ -5849,6 +6143,7 @@
     {
       "id": "cg_uncited_045",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2611.21623"
       ],
@@ -5863,6 +6158,7 @@
     {
       "id": "cg_uncited_046",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "1904.11164"
       ],
@@ -5877,6 +6173,7 @@
     {
       "id": "cg_uncited_047",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "2108.06279"
       ],
@@ -5891,6 +6188,7 @@
     {
       "id": "cg_uncited_048",
       "category": "uncited_draft",
+      "difficulty": "standard",
       "known_arxiv_ids": [
         "1407.5416"
       ],
@@ -5905,6 +6203,7 @@
     {
       "id": "cg_uncited_049",
       "category": "uncited_draft",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "2504.05181"
       ],
@@ -5912,13 +6211,14 @@
         "2504.05181": 12
       },
       "strict_scope": true,
-      "report_text": "针对主题「Lightweight and Direct Document Relevance Opt」的观察 #49：消融实验验证了结构化检索模块对抑制大模型事实幻觉具有决定性作用。",
+      "report_text": "针对主题「Lightweight and Direct Document Relevanc」的总结 [P1]：消融实验验证了结构化检索模块对抑制大模型事实幻觉具有决定性作用。",
       "expected_status": "uncited",
       "expected_issue": "uncited"
     },
     {
       "id": "cg_uncited_050",
       "category": "uncited_draft",
+      "difficulty": "hard",
       "known_arxiv_ids": [
         "1811.08772"
       ],
@@ -5926,7 +6226,7 @@
         "1811.08772": 23
       },
       "strict_scope": true,
-      "report_text": "针对主题「Overcoming low-utility facets for complex ans」的观察 #50：系统吞吐量在并发负载提升后仍保持线性扩展，验证了异步流水线设计的工程可行性。",
+      "report_text": "针对主题「Overcoming low-utility facets for comple」的总结 [P1]：系统吞吐量在并发负载提升后仍保持线性扩展，验证了异步流水线设计的工程可行性。",
       "expected_status": "uncited",
       "expected_issue": "uncited"
     }

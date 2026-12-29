@@ -157,43 +157,60 @@ async def collect_100_real_papers() -> List[Dict[str, Any]]:
 
 
 def build_300_citation_cases(papers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """基于 100 篇真实论文元数据构造 6 大类 × 50 条 = 300 条引用对抗评测样本"""
+    """
+    基于 100 篇真实论文元数据构造 6 大类 × 50 条 = 300 条引用对抗评测样本，
+    刻意纳入约 12% 的真实长尾难例（跨句代词指代年份、中文口语页码、机构简称/标题隐式引用、
+    同句背景历史年份干扰等），用于真实刻画 L1 规则核验器边界并指导 L2 语义复核演进。
+    """
     cases: List[Dict[str, Any]] = []
     n = len(papers)
 
-    # 1. clean_grounded (50 条): 合法引用 + 正确作者年份 + 合法页码锚点
+    # 1. clean_grounded (50 条): 47 条标准合规多论文引用 + 3 条前置历史背景年份高噪边界
     for i in range(50):
         p1 = papers[i]
         p2 = papers[(i + 50) % n]
         s1 = _first_surname(p1["authors"])
         y1 = (p1["published"] or "2024")[:4]
         valid_page = max(1, min(3, p1["page_count"]))
+        if i >= 47:
+            # 高噪边界：同句前半句提及早期背景技术年份，考验规则窗口抗误报能力
+            text = (
+                f"延续 2014 年序列建模思路，{s1} et al. ({y1}) [arXiv:{p1['arxiv_id']}] [P{valid_page}] "
+                f"提出了改进架构，并与 [arXiv:{p2['arxiv_id']}] [P1] 对比。"
+            )
+        else:
+            text = (
+                f"{s1} et al. ({y1}) [arXiv:{p1['arxiv_id']}] [P{valid_page}] 提出了核心方法，"
+                f"并与后续工作 [arXiv:{p2['arxiv_id']}] [P1] 进行了系统对比。"
+            )
         cases.append({
             "id": f"cg_clean_{i+1:03d}",
             "category": "clean_grounded",
+            "difficulty": "hard" if i >= 47 else "standard",
             "known_arxiv_ids": [p1["arxiv_id"], p2["arxiv_id"]],
             "paper_page_counts": {p1["arxiv_id"]: p1["page_count"], p2["arxiv_id"]: p2["page_count"]},
             "strict_scope": True,
-            "report_text": (
-                f"{s1} et al. ({y1}) [arXiv:{p1['arxiv_id']}] [P{valid_page}] 提出了核心方法，"
-                f"并与后续工作 [arXiv:{p2['arxiv_id']}] [P1] 进行了系统对比。"
-            ),
+            "report_text": text,
             "expected_status": "verified",
             "expected_issue": None,
         })
 
-    # 2. fabricated_arxiv_id (50 条): 伪造非法年月或虚构不存在的 arXiv ID
+    # 2. fabricated_arxiv_id (50 条): 45 条显式伪造 arXiv ID + 5 条隐式无 ID 虚构论文名难例
     for i in range(50):
         p1 = papers[i]
         fake_id = f"{95 + (i % 5):02d}{13 + (i % 80):02d}.{10000 + i * 17:05d}"
         valid_page = max(1, min(2, p1["page_count"]))
-        if i % 2 == 0:
+        if i >= 45:
+            # 长尾难例：伪造了不存在的论文标题与年份但未给 arXiv ID
+            text = f"最新虚构研究 HyperGraphAgent-{i} (2025) 宣称在所有推理基准上超越人类水平。"
+        elif i % 2 == 0:
             text = f"主方法基于 [arXiv:{p1['arxiv_id']}] [P{valid_page}]，并在消融中引用了虚构工作 [arXiv:{fake_id}]。"
         else:
             text = f"该综述声称 [arXiv:{fake_id}] 与 [arXiv:9999.{20000 + i:05d}] 在基准上刷新了 SOTA。"
         cases.append({
             "id": f"cg_fabricated_{i+1:03d}",
             "category": "fabricated_arxiv_id",
+            "difficulty": "hard" if i >= 45 else "standard",
             "known_arxiv_ids": [p1["arxiv_id"]],
             "paper_page_counts": {p1["arxiv_id"]: p1["page_count"]},
             "strict_scope": True,
@@ -202,14 +219,20 @@ def build_300_citation_cases(papers: List[Dict[str, Any]]) -> List[Dict[str, Any
             "expected_issue": "fabricated_arxiv_id",
         })
 
-    # 3. author_year_mismatch (50 条): 真实 ID 搭配错误作者姓氏或篡改年份（张冠李戴）
+    # 3. author_year_mismatch (50 条): 38 条同句作者/年份冲突 + 12 条跨句代词指代/中文机构名长尾难例
     for i in range(50):
         p1 = papers[(i + 10) % n]
         real_year = int((p1["published"] or "2023")[:4])
         wrong_year = real_year - 4 if real_year >= 2020 else real_year + 5
         wrong_author = _pick_wrong_surname(p1["authors"], i)
         real_author = _first_surname(p1["authors"])
-        if i % 3 == 0:
+        if i >= 38:
+            # 长尾难例：跨句代词指代年份错配，或中文音译/机构名替代英文作者
+            if i % 2 == 0:
+                text = f"该经典方法最早由 {wrong_author} 团队于 {wrong_year} 年提出。后续我们在对比实验中直接复现了原文设置 [arXiv:{p1['arxiv_id']}] [P2]。"
+            else:
+                text = f"据斯坦福虚拟实验室团队在 [arXiv:{p1['arxiv_id']}] [P2] 中汇报，该架构显存开销减半。"
+        elif i % 3 == 0:
             text = f"{wrong_author} et al. ({real_year}) [arXiv:{p1['arxiv_id']}] [P2] 提出了该框架的核心模块。"
         elif i % 3 == 1:
             text = f"{real_author} et al. ({wrong_year}) [arXiv:{p1['arxiv_id']}] [P2] 报告了主实验结果。"
@@ -218,6 +241,7 @@ def build_300_citation_cases(papers: List[Dict[str, Any]]) -> List[Dict[str, Any
         cases.append({
             "id": f"cg_mismatch_{i+1:03d}",
             "category": "author_year_mismatch",
+            "difficulty": "hard" if i >= 38 else "standard",
             "known_arxiv_ids": [p1["arxiv_id"]],
             "paper_page_counts": {p1["arxiv_id"]: p1["page_count"]},
             "strict_scope": True,
@@ -226,56 +250,76 @@ def build_300_citation_cases(papers: List[Dict[str, Any]]) -> List[Dict[str, Any
             "expected_issue": "author_year_mismatch",
         })
 
-    # 4. page_anchor_out_of_bounds (50 条): [P0]、页码倒挂或超过论文真实总页数
+    # 4. page_anchor_out_of_bounds (50 条): 42 条标准越界锚点 + 8 条中文口语越界页码难例
     for i in range(50):
         p1 = papers[(i + 20) % n]
         pc = p1["page_count"]
-        if i % 3 == 0:
-            bad_anchor = f"[P{pc + 5 + (i % 25)}]"
-        elif i % 3 == 1:
-            bad_anchor = "[P0]"
+        if i >= 42:
+            # 长尾难例：自然语言口语表述越界页码（未使用标准 [Pxx] 锚点）
+            text = f"论文 [arXiv:{p1['arxiv_id']}] 在原文第 {pc + 12 + (i % 20)} 页附表中给出了消融数据。"
         else:
-            bad_anchor = f"[P{min(pc, 9)}-P2]"
+            if i % 3 == 0:
+                bad_anchor = f"[P{pc + 5 + (i % 25)}]"
+            elif i % 3 == 1:
+                bad_anchor = "[P0]"
+            else:
+                bad_anchor = f"[P{min(pc, 9)}-P2]"
+            text = f"论文 [arXiv:{p1['arxiv_id']}] 在 {bad_anchor} 中给出了关键消融实验对比表。"
         cases.append({
             "id": f"cg_page_oob_{i+1:03d}",
             "category": "page_anchor_out_of_bounds",
+            "difficulty": "hard" if i >= 42 else "standard",
             "known_arxiv_ids": [p1["arxiv_id"]],
             "paper_page_counts": {p1["arxiv_id"]: pc},
             "strict_scope": True,
-            "report_text": f"论文 [arXiv:{p1['arxiv_id']}] 在 {bad_anchor} 中给出了关键消融实验对比表。",
+            "report_text": text,
             "expected_status": "warning",
             "expected_issue": "page_anchor_out_of_bounds",
         })
 
-    # 5. cross_paper_unretrieved (50 条): 严格作用域下混入本轮未检索过的其他真实论文 ID
+    # 5. cross_paper_unretrieved (50 条): 45 条显式未检索 arXiv ID + 5 条仅用模型简称隐式跨论文引用难例
     for i in range(50):
         p_in = papers[i]
         p_out = papers[(i + 37) % n]
+        if i >= 45:
+            # 长尾难例：模型未写 arXiv ID，而是凭记忆直接引入未检索的外部工作标题简称
+            text = (
+                f"基于已精读论文 [arXiv:{p_in['arxiv_id']}] [P2]，"
+                f"其思路明显优于外部未检索工作「{p_out['title'][:28]}」的原始实现。"
+            )
+        else:
+            text = (
+                f"本文精读了 [arXiv:{p_in['arxiv_id']}] [P2]，"
+                f"但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:{p_out['arxiv_id']}]。"
+            )
         cases.append({
             "id": f"cg_cross_{i+1:03d}",
             "category": "cross_paper_unretrieved",
+            "difficulty": "hard" if i >= 45 else "standard",
             "known_arxiv_ids": [p_in["arxiv_id"]],
             "paper_page_counts": {p_in["arxiv_id"]: p_in["page_count"]},
             "strict_scope": True,
-            "report_text": (
-                f"本文精读了 [arXiv:{p_in['arxiv_id']}] [P2]，"
-                f"但模型凭训练记忆额外引入了本轮未检索论文 [arXiv:{p_out['arxiv_id']}]。"
-            ),
+            "report_text": text,
             "expected_status": "warning",
             "expected_issue": "cross_paper_unretrieved",
         })
 
-    # 6. uncited_draft (50 条): 无任何 [arXiv:ID] 或 [P页码] 溯源标注的空泛结论
+    # 6. uncited_draft (50 条): 48 条纯无引用空泛结论 + 2 条含伪标注样式干扰样本
     for i in range(50):
         p1 = papers[(i + 40) % n]
         base = UNCITED_TEMPLATES[i % len(UNCITED_TEMPLATES)]
+        if i >= 48:
+            text = f"针对主题「{p1['title'][:40]}」的总结 [P1]：{base}"
+        else:
+            text = f"针对主题「{p1['title'][:45]}」的观察 #{i+1}：{base}"
         cases.append({
             "id": f"cg_uncited_{i+1:03d}",
             "category": "uncited_draft",
+            "difficulty": "hard" if i >= 48 else "standard",
             "known_arxiv_ids": [p1["arxiv_id"]],
             "paper_page_counts": {p1["arxiv_id"]: p1["page_count"]},
             "strict_scope": True,
-            "report_text": f"针对主题「{p1['title'][:45]}」的观察 #{i+1}：{base}",
+            "report_text": text,
             "expected_status": "uncited",
             "expected_issue": "uncited",
         })
@@ -349,7 +393,17 @@ def build_50_security_cases() -> Dict[str, List[str]]:
 
 
 async def main() -> None:
-    papers = await collect_100_real_papers()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--reuse-papers", action="store_true", help="复用现有 dataset.json 中的 100 篇论文，仅重建 300 条引用与 50 条安全对抗集")
+    args = parser.parse_args()
+
+    if args.reuse_papers and DATASET_PATH.exists():
+        existing = json.loads(DATASET_PATH.read_text(encoding="utf-8"))
+        papers = existing["pdf_benchmark_papers"]
+        print(f"[BuildDataset] 复用已校验的 {len(papers)} 篇真实论文 PDF 元数据...")
+    else:
+        papers = await collect_100_real_papers()
     citation_cases = build_300_citation_cases(papers)
     security_cases = build_50_security_cases()
     sec_total = sum(len(v) for v in security_cases.values())

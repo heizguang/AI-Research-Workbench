@@ -53,6 +53,7 @@ REPORT_JSON_PATH = Path(__file__).resolve().parent / "eval_results.json"
 _BASELINE_SECTION_PATTERNS = [
     ("abstract", re.compile(r"^abstract$", re.IGNORECASE)),
     ("introduction", re.compile(r"^(?:\d+[\.\s]+)introduction$", re.IGNORECASE)),
+    ("method", re.compile(r"^(?:\d+[\.\s]+)(?:method(?:ology|s)?|approach)$", re.IGNORECASE)),
     ("conclusion", re.compile(r"^(?:\d+[\.\s]+)conclusions?(?:\s+and\s+future\s+work)?$", re.IGNORECASE)),
 ]
 
@@ -112,8 +113,8 @@ async def eval_100_pdf_parsing(papers: List[Dict[str, Any]]) -> Dict[str, Any]:
         elapsed = round(time.perf_counter() - t0, 4)
 
         opt_keys = {s["key"] for s in parsed.get("sections", [])}
-        # 检测该论文是否实际包含可判定的核心章节（Abstract / Introduction / Conclusion）
-        core_targets = ["abstract", "introduction", "conclusion"]
+        # 检测 4 大核心精读章节槽位（Abstract / Introduction / Method / Conclusion）
+        core_targets = ["abstract", "introduction", "method", "conclusion"]
         base_hits = sum(1 for k in core_targets if k in base_found)
         opt_hits = sum(1 for k in core_targets if k in opt_keys)
 
@@ -159,8 +160,8 @@ async def eval_100_pdf_parsing(papers: List[Dict[str, Any]]) -> Dict[str, Any]:
             "count": len(items),
             "two_column_count": sum(1 for x in items if x["is_two_column"]),
             "avg_compression_ratio": round(statistics.mean(x["compression_ratio"] for x in items), 4),
-            "baseline_recall": round(sum(x["baseline_core_hits"] for x in items) / (len(items) * 3), 4),
-            "optimized_recall": round(sum(x["optimized_core_hits"] for x in items) / (len(items) * 3), 4),
+            "baseline_recall": round(sum(x["baseline_core_hits"] for x in items) / (len(items) * 4), 4),
+            "optimized_recall": round(sum(x["optimized_core_hits"] for x in items) / (len(items) * 4), 4),
             "avg_elapsed_sec": round(statistics.mean(x["elapsed_sec"] for x in items), 3),
         })
 
@@ -182,7 +183,7 @@ async def eval_100_pdf_parsing(papers: List[Dict[str, Any]]) -> Dict[str, Any]:
         "p95_parse_seconds": round(_percentile(lat_vals, 95), 3),
         "by_category": cat_summary,
         "top_samples": sorted(results, key=lambda r: -r["compression_ratio"])[:8],
-        "missed_samples": [r for r in results if r["optimized_core_hits"] < 3][:10],
+        "missed_samples": [r for r in results if r["optimized_core_hits"] < 4][:10],
     }
 
 
@@ -426,7 +427,7 @@ def render_markdown_report(summary: Dict[str, Any]) -> str:
         "",
         "| 评测维度 | 样本规模 | 基线 / 指标说明 | 实测结果 |",
         "|---|---|---|---|",
-        f"| 真实 arXiv PDF 章节切分召回率 | {pdf_res['total_papers']} 篇（{pdf_res['total_core_slots']} 核心章节槽位） | 初版单行正则基线 **{pdf_res['baseline_section_recall'] * 100:.1f}%** ({pdf_res['baseline_core_hits']}/{pdf_res['total_core_slots']}) | 优化后 **{pdf_res['optimized_section_recall'] * 100:.1f}%** ({pdf_res['optimized_core_hits']}/{pdf_res['total_core_slots']}) |",
+        f"| 真实 arXiv PDF 章节切分召回率 | {pdf_res['total_papers']} 篇（{pdf_res['total_core_slots']} 个核心精读章节槽位：Abstract/Intro/Method/Conclusion） | 初版单行正则基线 **{pdf_res['baseline_section_recall'] * 100:.1f}%** ({pdf_res['baseline_core_hits']}/{pdf_res['total_core_slots']}) | 优化后 **{pdf_res['optimized_section_recall'] * 100:.1f}%** ({pdf_res['optimized_core_hits']}/{pdf_res['total_core_slots']}) |",
         f"| 真实 arXiv PDF 上下文降噪 | {pdf_res['total_papers']} 篇（其中双栏 {pdf_res['two_column_papers']} 篇） | 剥离参考文献（共 {pdf_res['total_references_stripped']:,} 条）与眉标噪音 | 平均降幅 **{pdf_res['avg_compression_ratio'] * 100:.1f}%**，P50 **{pdf_res['p50_compression_ratio'] * 100:.1f}%**，峰值 **{pdf_res['max_compression_ratio'] * 100:.1f}%** |",
         f"| PDF 本地缓存解析延迟 | {pdf_res['total_papers']} 篇（{pdf_res['total_pages']} 页） | 双栏几何重排 + 章节切分 + 页码锚点 | 均值 **{pdf_res['avg_parse_seconds']}s**，P50 **{pdf_res['p50_parse_seconds']}s**，P95 **{pdf_res['p95_parse_seconds']}s** |",
         f"| 引用防幻觉对抗核验 | {cg_res['total']} 条（6 大对抗类 × 50 条） | 伪造ID/作者年份冲突/页码越界/跨论文污染/无引用/合规 | 综合准确率 **{cg_res['passed']}/{cg_res['total']} ({cg_res['accuracy'] * 100:.2f}%)** |",
