@@ -16,9 +16,12 @@ import {
   Tabs,
   Dropdown,
   Drawer,
+  Switch,
+  Tag,
+  Tooltip,
 } from 'antd';
 import {
-  UploadOutlined,
+  InboxOutlined,
   FileTextOutlined,
   DownloadOutlined,
   EditOutlined,
@@ -28,6 +31,7 @@ import {
   ThunderboltOutlined,
   SettingOutlined,
   StopOutlined,
+  CopyOutlined,
 } from '@ant-design/icons';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import AgentLoopTrace, { TraceStatus } from '../components/AgentLoopTrace';
@@ -35,10 +39,11 @@ import AskUserModal from '../components/AskUserModal';
 import ToolConfigPanel from '../components/ToolConfigPanel';
 import { reportAPI, documentAPI, pptAPI, agentLoopAPI, getBackendBase } from '../services/api';
 import { ReportMode, ReportFormat, Report, PPTConfig, CanvasFormat, LoopEvent, ToolInfo } from '../types';
+import { copyToClipboard } from '../utils';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useResponsive } from '../hooks/useResponsive';
 
-const { Title, Paragraph } = Typography;
+const { Paragraph } = Typography;
 const { TextArea } = Input;
 
 const ReportPage: React.FC = () => {
@@ -76,6 +81,8 @@ const ReportPage: React.FC = () => {
 
   // 已上传文件（用于展示与移除）
   const [uploadedFile, setUploadedFile] = useState<{ name: string; path: string } | null>(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [includeSearchWithFile, setIncludeSearchWithFile] = useState(false);
   // Agent Loop 实时轨迹、任务控制、工具配置与 AskUser 追问状态
   const [traceEvents, setTraceEvents] = useState<LoopEvent[]>([]);
   const [traceStatus, setTraceStatus] = useState<TraceStatus>('idle');
@@ -175,14 +182,7 @@ const ReportPage: React.FC = () => {
   }, []);
 
   const handleGenerate = async (values: any) => {
-    let includeSearch: boolean;
-    if (values.file_path) {
-      // 文件分支：直接基于文档生成，不做网络搜索
-      includeSearch = false;
-    } else {
-      // 无文件：默认搜索
-      includeSearch = true;
-    }
+    const includeSearch = values.file_path ? includeSearchWithFile : true;
 
     const requestData: any = {
       ...values,
@@ -640,7 +640,18 @@ const ReportPage: React.FC = () => {
     }
   };
 
+  const handleCopyReport = async () => {
+    if (!report?.content) return;
+    const ok = await copyToClipboard(report.content);
+    if (ok) {
+      message.success('报告 Markdown 已复制到剪贴板');
+    } else {
+      message.error('复制失败，请手动选中复制');
+    }
+  };
+
   const handleUpload = async (file: any) => {
+    setUploadingFile(true);
     try {
       const response = await documentAPI.upload(file);
 
@@ -649,11 +660,13 @@ const ReportPage: React.FC = () => {
         setUploadedFile({ name: file.name, path: response.data.file_path });
         message.success('文件上传成功');
       } else {
-        message.error('文件上传失败');
+        message.error(response.error || '文件上传失败');
       }
     } catch (error) {
       message.error('上传文件时出错，请重试');
       console.error(error);
+    } finally {
+      setUploadingFile(false);
     }
 
     return false; // 阻止默认上传行为
@@ -663,19 +676,16 @@ const ReportPage: React.FC = () => {
   const handleRemoveFile = () => {
     form.setFieldsValue({ file_path: undefined });
     setUploadedFile(null);
+    setIncludeSearchWithFile(false);
   };
 
   return (
-    <div style={{ padding: isMobile ? '12px 0' : '24px 0' }}>
-      <Title level={isMobile ? 3 : 2}>
-        <FileTextOutlined style={{ marginRight: 12 }} />
-        报告生成
-      </Title>
-      <Paragraph style={{ marginBottom: isMobile ? 12 : 24 }}>
-        选择生成模式，输入主题或上传文档，AI将为您生成高质量的报告
+    <div style={{ padding: isMobile ? '4px 0' : '8px 0' }}>
+      <Paragraph type="secondary" style={{ marginBottom: isMobile ? 12 : 16 }}>
+        输入研究主题或上传本地文档，Agent 将自主完成检索、文档解析与深度报告撰写，并实时展示推理轨迹。
       </Paragraph>
 
-      <Row gutter={isMobile ? 12 : 24}>
+      <Row gutter={isMobile ? 12 : 20}>
         <Col xs={24} md={10}>
           <Card
             title="生成设置"
@@ -704,51 +714,79 @@ const ReportPage: React.FC = () => {
                 label="报告主题"
                 rules={[{ required: true, message: '请输入报告主题' }]}
               >
-                <Input placeholder="请输入报告主题" />
+                <Input placeholder="例如：2026 多模态大模型发展趋势与行业应用分析" allowClear />
               </Form.Item>
 
               <Form.Item
                 name="file"
-                label="上传文档（可选）"
+                label="上传参考文档（可选）"
               >
-                <Upload
+                <Upload.Dragger
                   beforeUpload={handleUpload}
                   maxCount={1}
                   accept=".pdf,.docx,.doc,.txt,.md"
                   showUploadList={false}
+                  disabled={uploadingFile}
+                  style={{ padding: '10px 8px' }}
                 >
-                  <Button icon={<UploadOutlined />}>选择文件</Button>
-                </Upload>
+                  <p style={{ margin: '0 0 6px', fontSize: 24, color: '#4f46e5' }}>
+                    <InboxOutlined />
+                  </p>
+                  <p style={{ margin: 0, fontSize: 13, color: '#334155' }}>
+                    {uploadingFile ? '正在上传文档...' : '点击或拖拽文件到此处上传'}
+                  </p>
+                  <p style={{ margin: '4px 0 0', fontSize: 12, color: '#94a3b8' }}>
+                    支持 PDF / Word / TXT / Markdown，最大 50MB
+                  </p>
+                </Upload.Dragger>
               </Form.Item>
 
               {uploadedFile && (
                 <div
                   style={{
-                    marginTop: -12,
-                    marginBottom: 12,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '6px 10px',
-                    background: '#f6ffed',
-                    border: '1px solid #b7eb8f',
-                    borderRadius: 4,
+                    marginTop: -8,
+                    marginBottom: 14,
+                    padding: '8px 12px',
+                    background: '#f0fdf4',
+                    border: '1px solid #bbf7d0',
+                    borderRadius: 8,
                     fontSize: 13,
                   }}
                 >
-                  <FileTextOutlined style={{ color: '#52c41a' }} />
-                  <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {uploadedFile.name}
-                  </span>
-                  <Button
-                    type="link"
-                    danger
-                    size="small"
-                    onClick={handleRemoveFile}
-                    style={{ padding: 0, height: 'auto' }}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <FileTextOutlined style={{ color: '#16a34a' }} />
+                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {uploadedFile.name}
+                    </span>
+                    <Button
+                      type="link"
+                      danger
+                      size="small"
+                      onClick={handleRemoveFile}
+                      style={{ padding: 0, height: 'auto' }}
+                    >
+                      移除
+                    </Button>
+                  </div>
+                  <div
+                    style={{
+                      marginTop: 8,
+                      paddingTop: 8,
+                      borderTop: '1px dashed #bbf7d0',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      fontSize: 12,
+                      color: '#475569',
+                    }}
                   >
-                    移除
-                  </Button>
+                    <span>同时结合网络搜索补充最新资料</span>
+                    <Switch
+                      size="small"
+                      checked={includeSearchWithFile}
+                      onChange={setIncludeSearchWithFile}
+                    />
+                  </div>
                 </div>
               )}
 
@@ -757,15 +795,13 @@ const ReportPage: React.FC = () => {
                 <Input />
               </Form.Item>
 
-
-
               <Form.Item
                 name="additional_requirements"
                 label="额外要求（可选）"
               >
                 <TextArea
                   rows={3}
-                  placeholder="请输入对报告的额外要求，如：重点关注XX方面、使用XX风格等"
+                  placeholder="请输入对报告的额外要求，如：重点关注XX方面、补充对比表格、控制字数等"
                 />
               </Form.Item>
 
@@ -798,20 +834,42 @@ const ReportPage: React.FC = () => {
 
         <Col xs={24} md={14}>
           <Card
-            title="生成结果"
+            title={
+              <Space size={8}>
+                <span>生成结果</span>
+                {report?.content && (
+                  <Tag color="geekblue" style={{ margin: 0, fontWeight: 400 }}>
+                    约 {report.content.replace(/\s+/g, '').length} 字
+                  </Tag>
+                )}
+              </Space>
+            }
             extra={
               report && (
-                <Space wrap={isMobile}>
-                  <Button
-                    icon={<EditOutlined />}
-                    onClick={() => {
-                      setEditContent(report?.content || '');
-                      setShowModify(true);
-                    }}
-                    size={isMobile ? 'small' : 'middle'}
-                  >
-                    {isMobile ? '' : '修改报告'}
-                  </Button>
+                <Space wrap size={6}>
+                  <Tooltip title="复制 Markdown">
+                    <Button
+                      icon={<CopyOutlined />}
+                      onClick={handleCopyReport}
+                      size={isMobile ? 'small' : 'middle'}
+                      aria-label="复制报告 Markdown"
+                    >
+                      {isMobile ? '' : '复制'}
+                    </Button>
+                  </Tooltip>
+                  <Tooltip title="修改报告">
+                    <Button
+                      icon={<EditOutlined />}
+                      onClick={() => {
+                        setEditContent(report?.content || '');
+                        setShowModify(true);
+                      }}
+                      size={isMobile ? 'small' : 'middle'}
+                      aria-label="修改报告"
+                    >
+                      {isMobile ? '' : '修改'}
+                    </Button>
+                  </Tooltip>
                   <Dropdown
                     menu={{
                       items: [
@@ -822,30 +880,45 @@ const ReportPage: React.FC = () => {
                       onClick: ({ key }) => handleExport(key as ReportFormat),
                     }}
                   >
-                    <Button icon={<DownloadOutlined />} size={isMobile ? 'small' : 'middle'}>
-                      {isMobile ? '' : '导出报告 ▾'}
+                    <Button
+                      icon={<DownloadOutlined />}
+                      size={isMobile ? 'small' : 'middle'}
+                      aria-label="导出报告"
+                    >
+                      {isMobile ? '' : '导出 ▾'}
                     </Button>
                   </Dropdown>
-                  <Button
-                    icon={<FilePptOutlined />}
-                    onClick={() => setShowPPTConfig(true)}
-                    size={isMobile ? 'small' : 'middle'}
-                  >
-                    {isMobile ? '' : '生成 PPT'}
-                  </Button>
-                  <Button
-                    type="primary"
-                    icon={<QuestionCircleOutlined />}
-                    onClick={handleGoToQA}
-                    size={isMobile ? 'small' : 'middle'}
-                  >
-                    {isMobile ? '' : '智能问答'}
-                  </Button>
+                  <Tooltip title="生成 PPT">
+                    <Button
+                      icon={<FilePptOutlined />}
+                      onClick={() => setShowPPTConfig(true)}
+                      size={isMobile ? 'small' : 'middle'}
+                      aria-label="生成 PPT"
+                    >
+                      {isMobile ? '' : 'PPT'}
+                    </Button>
+                  </Tooltip>
+                  <Tooltip title="基于此报告智能问答">
+                    <Button
+                      type="primary"
+                      icon={<QuestionCircleOutlined />}
+                      onClick={handleGoToQA}
+                      size={isMobile ? 'small' : 'middle'}
+                      aria-label="进入智能问答"
+                    >
+                      {isMobile ? '' : '问答'}
+                    </Button>
+                  </Tooltip>
                 </Space>
               )
             }
-            style={{ height: 'calc(100vh - 200px)' }}
-            styles={{ body: { height: 'calc(100vh - 280px)', overflowY: 'auto' } }}
+            style={{ minHeight: isMobile ? 360 : 'calc(100vh - 180px)' }}
+            styles={{
+              body: {
+                maxHeight: isMobile ? undefined : 'calc(100vh - 250px)',
+                overflowY: isMobile ? 'visible' : 'auto',
+              },
+            }}
           >
             {traceEvents.length > 0 && (
               <div style={{ marginBottom: 16 }}>

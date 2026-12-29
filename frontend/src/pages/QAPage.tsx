@@ -9,6 +9,11 @@ import {
   Tag,
   Empty,
   Drawer,
+  Select,
+  Spin,
+  Tabs,
+  Tooltip,
+  Space,
 } from 'antd';
 import {
   SendOutlined,
@@ -16,17 +21,18 @@ import {
   RobotOutlined,
   HistoryOutlined,
   EyeOutlined,
-  MenuOutlined,
+  FileTextOutlined,
   StopOutlined,
+  CopyOutlined,
 } from '@ant-design/icons';
-import { agentLoopAPI, historyAPI } from '../services/api';
+import { agentLoopAPI, historyAPI, reportAPI } from '../services/api';
 import { QAHistoryItem, ConversationMessage } from '../types';
 import { useLocation } from 'react-router-dom';
-import { generateUUID, hashString } from '../utils';
+import { copyToClipboard, generateUUID, hashString } from '../utils';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import { useResponsive } from '../hooks/useResponsive';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 const { TextArea } = Input;
 
 const QAPage: React.FC = () => {
@@ -43,6 +49,8 @@ const QAPage: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toolStatus, setToolStatus] = useState('');
   const [currentTaskId, setCurrentTaskId] = useState('');
+  const [savedReports, setSavedReports] = useState<Array<{ id: string; topic: string }>>([]);
+  const [importingReport, setImportingReport] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fullAnswerRef = useRef('');
   const streamAbortRef = useRef<AbortController | null>(null);
@@ -53,11 +61,33 @@ const QAPage: React.FC = () => {
     };
   }, []);
 
-  // 接收从报告页或历史页面传递过来的报告内容（保留原始 Markdown 格式）
+  // 接收从报告页或历史页面传递过来的报告内容或会话（保留原始 Markdown 格式）
   useEffect(() => {
-    if (location.state?.reportContent) {
-      setReportContent(location.state.reportContent);
-      message.success(`已导入报告: ${location.state.reportTopic || '未命名'}`);
+    const state = location.state as {
+      reportContent?: string;
+      reportTopic?: string;
+      qaSession?: QAHistoryItem;
+    } | null;
+    if (state?.qaSession) {
+      const sess = state.qaSession;
+      if (sess.report_content) setReportContent(sess.report_content);
+      if (sess.session_id || sess.id) setCurrentSessionId(sess.session_id || sess.id);
+      if (Array.isArray(sess.messages) && sess.messages.length > 0) {
+        setMessages(
+          sess.messages.map((m) => ({
+            role: m.role as 'user' | 'assistant',
+            content: m.content,
+            timestamp: sess.timestamp || new Date().toISOString(),
+            metadata: {},
+          })),
+        );
+      }
+      message.success('已恢复历史问答会话');
+      return;
+    }
+    if (state?.reportContent) {
+      setReportContent(state.reportContent);
+      message.success(`已导入报告: ${state.reportTopic || '未命名'}`);
     }
   }, [location.state]);
 
@@ -70,10 +100,45 @@ const QAPage: React.FC = () => {
     scrollToBottom();
   }, [messages]);
 
-  // 加载历史记录
+  // 加载历史记录与已保存报告列表（供快速导入）
   useEffect(() => {
     loadHistory();
+    reportAPI
+      .list(30, 0)
+      .then((res) => {
+        if (res.success && Array.isArray(res.data)) {
+          setSavedReports(res.data.map((r: any) => ({ id: r.id, topic: r.topic || '未命名报告' })));
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const handleSelectSavedReport = async (reportId: string) => {
+    if (!reportId) return;
+    setImportingReport(true);
+    try {
+      const res = await reportAPI.get(reportId);
+      if (res.success && res.data?.content) {
+        setReportContent(res.data.content);
+        message.success(`已导入报告：${res.data.topic || '未命名'}`);
+      } else {
+        message.error('读取报告内容失败');
+      }
+    } catch {
+      message.error('读取报告内容失败');
+    } finally {
+      setImportingReport(false);
+    }
+  };
+
+  const handleCopyMessage = async (text: string) => {
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      message.success('回答已复制');
+    } else {
+      message.error('复制失败');
+    }
+  };
 
   const loadHistory = async () => {
     try {
@@ -320,30 +385,94 @@ const QAPage: React.FC = () => {
     setQuestion('');
   };
 
+  const renderHistoryList = (closeDrawerOnPick = false) => (
+    <div className="history-list">
+      {history.length === 0 ? (
+        <Empty description="暂无问答历史" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+      ) : (
+        <List
+          dataSource={history.map(normalizeHistoryItem)}
+          renderItem={(item) => {
+            const itemKey = item.session_id || item.id;
+            const isActive = Boolean(currentSessionId) && itemKey === currentSessionId;
+            return (
+              <div
+                className="history-item"
+                onClick={() => {
+                  loadFromHistory(item);
+                  if (closeDrawerOnPick) setDrawerOpen(false);
+                }}
+                style={{
+                  cursor: 'pointer',
+                  padding: '8px 12px',
+                  borderBottom: '1px solid #f1f5f9',
+                  backgroundColor: isActive ? '#eef2ff' : undefined,
+                  borderLeft: isActive ? '3px solid #4f46e5' : '3px solid transparent',
+                }}
+              >
+                <div
+                  className="history-item-question"
+                  style={{ fontSize: 13, marginBottom: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                >
+                  {item.messages?.[0]?.content || '空对话'}
+                </div>
+                <div style={{ fontSize: 11, color: '#94a3b8', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {new Date(item.timestamp).toLocaleDateString('zh-CN')}
+                  </span>
+                  <Tag color={isActive ? 'geekblue' : 'default'} style={{ fontSize: 11, lineHeight: '16px', padding: '0 5px', margin: 0 }}>
+                    {Math.max(1, Math.floor((item.messages?.length || 0) / 2))}轮
+                  </Tag>
+                </div>
+              </div>
+            );
+          }}
+        />
+      )}
+    </div>
+  );
+
+  const renderReportSelector = () =>
+    savedReports.length > 0 ? (
+      <Select
+        size="small"
+        allowClear
+        showSearch
+        loading={importingReport}
+        placeholder="从历史报告快速导入..."
+        optionFilterProp="label"
+        style={{ width: '100%', marginBottom: 8 }}
+        onChange={(val) => {
+          if (val) handleSelectSavedReport(val);
+        }}
+        options={savedReports.map((r) => ({ value: r.id, label: r.topic }))}
+      />
+    ) : null;
+
   return (
-    <div style={{ padding: isMobile ? '12px 0' : '24px 0' }}>
-      <div style={{ display: 'flex', alignItems: 'center', marginBottom: isMobile ? 12 : 0 }}>
-        {isMobile && (
+    <div style={{ padding: isMobile ? '4px 0' : '4px 0' }}>
+      {isMobile && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
           <Button
-            type="text"
-            icon={<MenuOutlined />}
+            size="small"
+            icon={<FileTextOutlined />}
             onClick={() => setDrawerOpen(true)}
-            style={{ marginRight: 8 }}
-          />
-        )}
-        <Title level={isMobile ? 4 : 2} style={{ margin: 0 }}>
-          <RobotOutlined style={{ marginRight: 12 }} />
-          智能问答
-        </Title>
-      </div>
-      <div style={{ height: 'calc(100vh - 270px)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          >
+            报告与历史 ({history.length})
+          </Button>
+          <Button size="small" onClick={handleNewChat}>
+            新建对话
+          </Button>
+        </div>
+      )}
+      <div style={{ height: isMobile ? 'calc(100vh - 180px)' : 'calc(100vh - 160px)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
 
       <div style={{ display: 'flex', gap: isMobile ? 8 : 12, flex: 1, minHeight: 0 }}>
         {/* 左侧：报告输入 - 移动端用抽屉 */}
         {!isMobile && (
           <Card
-            title="报告内容"
-            style={{ width: 280, flexShrink: 0, display: 'flex', flexDirection: 'column' }}
+            title="参考报告"
+            style={{ width: 290, flexShrink: 0, display: 'flex', flexDirection: 'column' }}
             styles={{ body: { padding: 12, flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }, header: { flexShrink: 0 } }}
             extra={
               <Button
@@ -357,6 +486,7 @@ const QAPage: React.FC = () => {
               </Button>
             }
           >
+            {renderReportSelector()}
             {showReportPreview ? (
               <div style={{ flex: 1, overflowY: 'auto', padding: '0 4px' }}>
                 {reportContent ? (
@@ -367,7 +497,7 @@ const QAPage: React.FC = () => {
               </div>
             ) : (
               <TextArea
-                placeholder="请粘贴或输入报告内容，AI将基于此内容回答您的问题..."
+                placeholder="请粘贴、输入或从上方导入报告内容，AI 将基于此上下文回答您的问题..."
                 value={reportContent}
                 onChange={(e) => setReportContent(e.target.value)}
                 style={{ resize: 'none', flex: 1 }}
@@ -376,43 +506,67 @@ const QAPage: React.FC = () => {
           </Card>
         )}
 
-        {/* 移动端抽屉 */}
+        {/* 移动端抽屉：同时包含参考报告与历史会话 */}
         {isMobile && (
           <Drawer
-            title="报告内容"
+            title="参考报告与历史"
             placement="left"
             open={drawerOpen}
             onClose={() => setDrawerOpen(false)}
-            width={300}
+            width={310}
+            styles={{ body: { padding: '8px 12px', display: 'flex', flexDirection: 'column' } }}
           >
-            <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-              <div style={{ marginBottom: 8 }}>
-                <Button
-                  size="small"
-                  type="link"
-                  icon={<EyeOutlined />}
-                  onClick={() => setShowReportPreview(!showReportPreview)}
-                >
-                  {showReportPreview ? '编辑' : '预览'}
-                </Button>
-              </div>
-              {showReportPreview ? (
-                <div style={{ flex: 1, overflowY: 'auto', padding: '0 4px' }}>
-                  {reportContent ? (
-                    <MarkdownRenderer content={reportContent} variant="compact" />
-                  ) : (
-                    <Empty description="暂无报告内容" style={{ padding: '48px 0' }} />
-                  )}
-                </div>
-              ) : (
-                <TextArea
-                  placeholder="请粘贴或输入报告内容..."
-                  value={reportContent}
-                  onChange={(e) => setReportContent(e.target.value)}
-                  style={{ resize: 'none', flex: 1 }}
-                />
-              )}
-            </div>
+            <Tabs
+              size="small"
+              style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+              items={[
+                {
+                  key: 'report',
+                  label: '参考报告',
+                  children: (
+                    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 150px)' }}>
+                      {renderReportSelector()}
+                      <div style={{ marginBottom: 8 }}>
+                        <Button
+                          size="small"
+                          type="link"
+                          icon={<EyeOutlined />}
+                          onClick={() => setShowReportPreview(!showReportPreview)}
+                          style={{ padding: 0 }}
+                        >
+                          {showReportPreview ? '切换编辑' : '预览 Markdown'}
+                        </Button>
+                      </div>
+                      {showReportPreview ? (
+                        <div style={{ flex: 1, overflowY: 'auto', padding: '0 4px' }}>
+                          {reportContent ? (
+                            <MarkdownRenderer content={reportContent} variant="compact" />
+                          ) : (
+                            <Empty description="暂无报告内容" style={{ padding: '48px 0' }} />
+                          )}
+                        </div>
+                      ) : (
+                        <TextArea
+                          placeholder="请粘贴或输入报告内容..."
+                          value={reportContent}
+                          onChange={(e) => setReportContent(e.target.value)}
+                          style={{ resize: 'none', flex: 1 }}
+                        />
+                      )}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'history',
+                  label: `历史 (${history.length})`,
+                  children: (
+                    <div style={{ maxHeight: 'calc(100vh - 150px)', overflowY: 'auto' }}>
+                      {renderHistoryList(true)}
+                    </div>
+                  ),
+                },
+              ]}
+            />
           </Drawer>
         )}
 
@@ -446,39 +600,49 @@ const QAPage: React.FC = () => {
                         border: 'none',
                       }}
                     >
-                      <div
-                        style={{
-                          maxWidth: '85%',
-                          padding: '10px 14px',
-                          borderRadius: 12,
-                          backgroundColor:
-                            msg.role === 'user' ? '#1890ff' : '#f5f5f5',
-                          color: msg.role === 'user' ? '#fff' : '#333',
-                          wordBreak: 'break-word',
-                          lineHeight: 1.6,
-                        }}
-                      >
-                        <div style={{ marginBottom: 4 }}>
+                        <div
+                          style={{
+                            maxWidth: '88%',
+                            padding: '10px 14px',
+                            borderRadius: 12,
+                            backgroundColor: msg.role === 'user' ? '#4f46e5' : '#ffffff',
+                            border: msg.role === 'user' ? 'none' : '1px solid #e2e8f0',
+                            color: msg.role === 'user' ? '#fff' : '#1e293b',
+                            wordBreak: 'break-word',
+                            lineHeight: 1.6,
+                          }}
+                        >
+                          <div style={{ marginBottom: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                            <Space size={6}>
+                              {msg.role === 'user' ? <UserOutlined /> : <RobotOutlined style={{ color: '#4f46e5' }} />}
+                              <Text strong style={{ fontSize: 13, color: msg.role === 'user' ? '#fff' : '#0f172a' }}>
+                                {msg.role === 'user' ? '我' : 'AI 助手'}
+                              </Text>
+                            </Space>
+                            {msg.role === 'assistant' && msg.content && (
+                              <Tooltip title="复制回答">
+                                <Button
+                                  type="text"
+                                  size="small"
+                                  icon={<CopyOutlined />}
+                                  onClick={() => handleCopyMessage(msg.content)}
+                                  aria-label="复制回答"
+                                  style={{ padding: '0 4px', height: 22, color: '#64748b' }}
+                                />
+                              </Tooltip>
+                            )}
+                          </div>
                           {msg.role === 'user' ? (
-                            <UserOutlined style={{ marginRight: 8 }} />
+                            <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
+                          ) : msg.content ? (
+                            <MarkdownRenderer content={msg.content} variant="compact" />
                           ) : (
-                            <RobotOutlined style={{ marginRight: 8 }} />
+                            <Space size={8} style={{ color: '#64748b', fontSize: 13 }}>
+                              <Spin size="small" />
+                              <span>{toolStatus || '正在思考并组织回答...'}</span>
+                            </Space>
                           )}
-                          <Text
-                            strong
-                            style={{
-                              color: msg.role === 'user' ? '#fff' : '#333',
-                            }}
-                          >
-                            {msg.role === 'user' ? '用户' : 'AI助手'}
-                          </Text>
                         </div>
-                        {msg.role === 'user' ? (
-                          <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
-                        ) : (
-                          <MarkdownRenderer content={msg.content} variant="compact" />
-                        )}
-                      </div>
                     </List.Item>
                   )}
                 />
@@ -524,45 +688,20 @@ const QAPage: React.FC = () => {
           </div>
         </Card>
 
-        {/* 右侧：历史记录 - 移动端隐藏 */}
+        {/* 右侧：历史记录 - 移动端在抽屉内访问 */}
         {!isMobile && (
           <Card
             title="历史记录"
-            style={{ width: 200, flexShrink: 0, display: 'flex', flexDirection: 'column' }}
+            style={{ width: 230, flexShrink: 0, display: 'flex', flexDirection: 'column' }}
             styles={{ body: { padding: '4px 0', flex: 1, overflowY: 'auto' }, header: { flexShrink: 0 } }}
             extra={
-              <Tag icon={<HistoryOutlined />} color="green" style={{ margin: 0 }}>
+              <Tag icon={<HistoryOutlined />} color="geekblue" style={{ margin: 0 }}>
                 {history.length}
               </Tag>
             }
           >
-          <div className="history-list">
-            {history.length === 0 ? (
-              <Empty description="暂无" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-            ) : (
-              <List
-                dataSource={history.map(normalizeHistoryItem)}
-                renderItem={(item) => (
-                  <div
-                    className="history-item"
-                    onClick={() => loadFromHistory(item)}
-                    style={{ cursor: 'pointer', padding: '8px 12px', borderBottom: '1px solid #f0f0f0' }}
-                  >
-                    <div className="history-item-question" style={{ fontSize: 14, marginBottom: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {item.messages?.[0]?.content || '空对话'}
-                    </div>
-                    <div style={{ fontSize: 12, color: '#999', display: 'flex', justifyContent: 'space-between' }}>
-                      <span>{new Date(item.timestamp).toLocaleString('zh-CN')}</span>
-                      <Tag color="blue" style={{ fontSize: 11, lineHeight: '18px', padding: '0 4px' }}>
-                        {Math.floor((item.messages?.length || 0) / 2)}轮
-                      </Tag>
-                    </div>
-                  </div>
-                )}
-              />
-            )}
-          </div>
-        </Card>
+            {renderHistoryList(false)}
+          </Card>
         )}
       </div>
       </div>
