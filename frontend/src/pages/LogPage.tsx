@@ -1,25 +1,46 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Card,
-  Typography,
   Button,
-  Space,
+  Card,
+  Empty,
+  Input,
+  Segmented,
   Select,
-  Switch,
+  Space,
   Spin,
-  message,
+  Switch,
   Tag,
+  Typography,
+  message,
 } from 'antd';
 import {
-  ReloadOutlined,
-  DownloadOutlined,
   ClearOutlined,
-  FileTextOutlined,
+  DownloadOutlined,
+  ReloadOutlined,
+  SearchOutlined,
 } from '@ant-design/icons';
 import { logAPI } from '../services/api';
 import { useResponsive } from '../hooks/useResponsive';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
+
+type LogLevelFilter = 'ALL' | 'ERROR' | 'WARN' | 'INFO' | 'DEBUG';
+
+const detectLogLevel = (line: string): Exclude<LogLevelFilter, 'ALL'> | 'OTHER' => {
+  if (/\b(ERROR|CRITICAL|FATAL|EXCEPTION)\b/.test(line)) return 'ERROR';
+  if (/\b(WARNING|WARN)\b/.test(line)) return 'WARN';
+  if (/\bINFO\b/.test(line)) return 'INFO';
+  if (/\bDEBUG\b/.test(line)) return 'DEBUG';
+  return 'OTHER';
+};
+
+const LEVEL_COLORS: Record<string, string> = {
+  ERROR: '#f87171',
+  WARN: '#fbbf24',
+  INFO: '#4ade80',
+  DEBUG: '#60a5fa',
+  OTHER: '#e2e8f0',
+};
 
 const LogPage: React.FC = () => {
   const { isMobile } = useResponsive();
@@ -27,33 +48,39 @@ const LogPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const [logType, setLogType] = useState<'backend' | 'frontend'>('backend');
+  const [lineCount, setLineCount] = useState<number>(200);
+  const [levelFilter, setLevelFilter] = useState<LogLevelFilter>('ALL');
+  const [keyword, setKeyword] = useState('');
   const [autoRefresh, setAutoRefresh] = useState(false);
+  const [wrapLines, setWrapLines] = useState(true);
+  const [fileExists, setFileExists] = useState<boolean>(true);
   const [totalLines, setTotalLines] = useState(0);
   const logContainerRef = useRef<HTMLDivElement>(null);
   const refreshTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // 加载日志（使用 useCallback 绑定 logType，彻底避免自动刷新闭包陈旧）
-  const loadLogs = useCallback(async (showLoading = true) => {
-    if (showLoading) setLoading(true);
-    try {
-      const response = await logAPI.getLogs(500, logType);
-      if (response.success && response.data) {
-        setLogs(response.data.lines || []);
-        setTotalLines(response.data.total_lines || 0);
+  const loadLogs = useCallback(
+    async (showLoading = true) => {
+      if (showLoading) setLoading(true);
+      try {
+        const response = await logAPI.getLogs(lineCount, logType);
+        if (response.success && response.data) {
+          setLogs(response.data.lines || []);
+          setTotalLines(response.data.total_lines || 0);
+          setFileExists(response.data.exists !== false);
+        }
+      } catch (error) {
+        console.error('加载日志失败:', error);
+      } finally {
+        if (showLoading) setLoading(false);
       }
-    } catch (error) {
-      console.error('加载日志失败:', error);
-    } finally {
-      if (showLoading) setLoading(false);
-    }
-  }, [logType]);
+    },
+    [logType, lineCount],
+  );
 
-  // 初始加载及切换 logType 时重新拉取
   useEffect(() => {
     loadLogs();
   }, [loadLogs]);
 
-  // 自动刷新（依赖 loadLogs，切换日志类型时立即切到新数据源）
   useEffect(() => {
     if (autoRefresh) {
       refreshTimerRef.current = setInterval(() => {
@@ -72,17 +99,28 @@ const LogPage: React.FC = () => {
     };
   }, [autoRefresh, loadLogs]);
 
-  // 自动滚动到底部
+  const filteredLogs = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    return logs.filter((line) => {
+      if (levelFilter !== 'ALL' && detectLogLevel(line) !== levelFilter) {
+        return false;
+      }
+      if (kw && !line.toLowerCase().includes(kw)) {
+        return false;
+      }
+      return true;
+    });
+  }, [logs, levelFilter, keyword]);
+
   useEffect(() => {
     if (logContainerRef.current && autoRefresh) {
       logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
     }
-  }, [logs, autoRefresh]);
+  }, [filteredLogs, autoRefresh]);
 
-  // 下载日志
   const handleDownload = () => {
-    const content = logs.join('\n');
-    const blob = new Blob([content], { type: 'text/plain' });
+    const content = filteredLogs.join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -94,96 +132,73 @@ const LogPage: React.FC = () => {
     message.success('日志已下载');
   };
 
-  // 清空显示（不清空文件）
   const handleClearDisplay = () => {
     setLogs([]);
-    message.info('显示已清空');
-  };
-
-  // 根据日志级别返回高对比度颜色（词边界匹配，避免把包含 error 单词的 INFO 误判）
-  const getLogLevel = (line: string): string => {
-    if (/\b(ERROR|CRITICAL|FATAL|EXCEPTION)\b/.test(line)) return '#dc2626';
-    if (/\b(WARNING|WARN)\b/.test(line)) return '#d97706';
-    if (/\bINFO\b/.test(line)) return '#15803d';
-    if (/\bDEBUG\b/.test(line)) return '#2563eb';
-    return '#334155';
-  };
-
-  // 高亮日志行
-  const renderLogLine = (line: string, index: number) => {
-    const level = getLogLevel(line);
-    const timestampMatch = line.match(/\d{4}-\d{2}-\d{2}[\sT]\d{2}:\d{2}:\d{2}/);
-    const timestamp = timestampMatch ? timestampMatch[0] : '';
-    const rest = timestamp ? line.replace(timestamp, '').trim() : line;
-
-    return (
-      <div
-        key={index}
-        style={{
-          padding: '2px 8px',
-          borderBottom: '1px solid #f0f0f0',
-          fontFamily: 'Monaco, Menlo, Consolas, monospace',
-          fontSize: '12px',
-          lineHeight: '1.6',
-          backgroundColor: index % 2 === 0 ? '#fafafa' : '#fff',
-        }}
-      >
-        <span style={{ color: '#999', marginRight: 8 }}>
-          {String(index + 1).padStart(4, '0')}
-        </span>
-        {timestamp && (
-          <span style={{ color: '#1890ff', marginRight: 8 }}>{timestamp}</span>
-        )}
-        <span style={{ color: level }}>{rest}</span>
-      </div>
-    );
+    message.info('已清空当前视图（不影响日志文件）');
   };
 
   return (
-    <div style={{ padding: isMobile ? '8px 0' : '12px 0', height: 'calc(100vh - 140px)', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ height: 'calc(100vh - 144px)', display: 'flex', flexDirection: 'column' }}>
       <Card
         style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}
-        styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, padding: isMobile ? '12px' : '16px' } }}
+        styles={{
+          body: {
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            minHeight: 0,
+            padding: isMobile ? 12 : 16,
+            gap: 12,
+          },
+        }}
       >
-        {/* 头部控制栏 */}
-        <div style={{
-          marginBottom: 16,
-          display: 'flex',
-          flexDirection: isMobile ? 'column' : 'row',
-          justifyContent: 'space-between',
-          alignItems: isMobile ? 'flex-start' : 'center',
-          gap: isMobile ? 12 : 0,
-        }}>
-          <Space wrap>
-            <Title level={isMobile ? 5 : 4} style={{ margin: 0 }}>
-              <FileTextOutlined /> 系统日志
-            </Title>
-            <Tag color={logType === 'backend' ? 'blue' : 'green'}>
-              {logType === 'backend' ? '后端' : '前端'}
-            </Tag>
-            <Text type="secondary">共 {totalLines} 行</Text>
-          </Space>
-
-          <Space wrap>
+        {/* 第一行：数据源、行数、开关与操作 */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
+          <Space wrap size={8}>
             <Select
               value={logType}
-              onChange={(value) => setLogType(value)}
-              style={{ width: isMobile ? 100 : 120 }}
+              onChange={(v) => setLogType(v)}
+              style={{ width: 112 }}
               size={isMobile ? 'small' : 'middle'}
               options={[
                 { label: '后端日志', value: 'backend' },
                 { label: '前端日志', value: 'frontend' },
               ]}
             />
-            <span style={{ fontSize: isMobile ? 12 : 14 }}>
-              自动刷新：
-              <Switch
-                checked={autoRefresh}
-                onChange={setAutoRefresh}
-                size="small"
-                style={{ marginLeft: 4 }}
-              />
-            </span>
+            <Select
+              value={lineCount}
+              onChange={(v) => setLineCount(v)}
+              style={{ width: 108 }}
+              size={isMobile ? 'small' : 'middle'}
+              options={[
+                { label: '最近 100 行', value: 100 },
+                { label: '最近 200 行', value: 200 },
+                { label: '最近 500 行', value: 500 },
+                { label: '最近 1000 行', value: 1000 },
+              ]}
+            />
+            <Tag color={logType === 'backend' ? 'geekblue' : 'cyan'} style={{ margin: 0 }}>
+              显示 {filteredLogs.length} / 总计 {totalLines} 行
+            </Tag>
+          </Space>
+
+          <Space wrap size={8}>
+            <Text style={{ fontSize: 12 }}>
+              自动刷新{' '}
+              <Switch checked={autoRefresh} onChange={setAutoRefresh} size="small" />
+            </Text>
+            <Text style={{ fontSize: 12 }}>
+              自动换行{' '}
+              <Switch checked={wrapLines} onChange={setWrapLines} size="small" />
+            </Text>
             <Button
               icon={<ReloadOutlined />}
               onClick={() => loadLogs()}
@@ -196,43 +211,126 @@ const LogPage: React.FC = () => {
             <Button
               icon={<DownloadOutlined />}
               onClick={handleDownload}
+              disabled={filteredLogs.length === 0}
               size={isMobile ? 'small' : 'middle'}
               aria-label="下载日志"
             >
-              {isMobile ? '' : '下载'}
+              {isMobile ? '' : '导出'}
             </Button>
             <Button
               icon={<ClearOutlined />}
               onClick={handleClearDisplay}
               size={isMobile ? 'small' : 'middle'}
-              aria-label="清空显示"
+              aria-label="清空视图"
             >
               {isMobile ? '' : '清空'}
             </Button>
           </Space>
         </div>
 
-        {/* 日志内容 */}
+        {/* 第二行：级别筛选胶囊与关键词搜索 */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
+          <Segmented
+            size="small"
+            value={levelFilter}
+            onChange={(val) => setLevelFilter(val as LogLevelFilter)}
+            options={[
+              { label: '全部', value: 'ALL' },
+              { label: 'ERROR', value: 'ERROR' },
+              { label: 'WARN', value: 'WARN' },
+              { label: 'INFO', value: 'INFO' },
+              { label: 'DEBUG', value: 'DEBUG' },
+            ]}
+          />
+          <Input
+            size="small"
+            prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+            placeholder="过滤关键词（如 task_id、LLM、工具名）..."
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            allowClear
+            style={{ width: isMobile ? '100%' : 280 }}
+          />
+        </div>
+
+        {/* 高对比度暗黑终端日志视口 */}
         <div
           ref={logContainerRef}
           style={{
             flex: 1,
+            minHeight: 0,
             overflow: 'auto',
-            border: '1px solid #d9d9d9',
-            borderRadius: '4px',
-            backgroundColor: '#fff',
+            borderRadius: 8,
+            border: '1px solid #1e293b',
+            backgroundColor: '#0f172a',
+            padding: '8px 0',
+            fontFamily: "'JetBrains Mono', Monaco, Menlo, Consolas, monospace",
+            fontSize: 12,
+            lineHeight: 1.65,
           }}
         >
           {loading && logs.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 50 }}>
+            <div style={{ textAlign: 'center', padding: 56 }}>
               <Spin size="large" />
             </div>
-          ) : logs.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 50, color: '#999' }}>
-              暂无日志
+          ) : !fileExists ? (
+            <div style={{ padding: 56 }}>
+              <Empty
+                description={
+                  <span style={{ color: '#94a3b8' }}>
+                    {logType === 'frontend'
+                      ? '未检测到 frontend.log（开发模式下前端日志输出在控制台）'
+                      : '未检测到 backend.log，后端启动写入后刷新即可查看'}
+                  </span>
+                }
+              />
+            </div>
+          ) : filteredLogs.length === 0 ? (
+            <div style={{ padding: 56 }}>
+              <Empty
+                description={
+                  <span style={{ color: '#94a3b8' }}>
+                    {logs.length === 0 ? '日志文件暂无内容' : '当前筛选条件下无匹配日志'}
+                  </span>
+                }
+              />
             </div>
           ) : (
-            logs.map((line, index) => renderLogLine(line, index))
+            filteredLogs.map((line, index) => {
+              const level = detectLogLevel(line);
+              const color = LEVEL_COLORS[level];
+              const timestampMatch = line.match(/\d{4}-\d{2}-\d{2}[\sT]\d{2}:\d{2}:\d{2}/);
+              const timestamp = timestampMatch ? timestampMatch[0] : '';
+              const rest = timestamp ? line.replace(timestamp, '').trim() : line;
+
+              return (
+                <div
+                  key={index}
+                  style={{
+                    padding: '2px 12px',
+                    backgroundColor: index % 2 === 0 ? 'rgba(255, 255, 255, 0.02)' : 'transparent',
+                    whiteSpace: wrapLines ? 'pre-wrap' : 'pre',
+                    wordBreak: wrapLines ? 'break-word' : 'normal',
+                  }}
+                >
+                  <span style={{ color: '#475569', marginRight: 10, userSelect: 'none' }}>
+                    {String(index + 1).padStart(4, '0')}
+                  </span>
+                  {timestamp && (
+                    <span style={{ color: '#38bdf8', marginRight: 10 }}>{timestamp}</span>
+                  )}
+                  <span style={{ color }}>{rest}</span>
+                </div>
+              );
+            })
           )}
         </div>
       </Card>

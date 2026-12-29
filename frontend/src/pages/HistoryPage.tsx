@@ -1,72 +1,108 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Card,
-  List,
-  Typography,
-  Tag,
-  Space,
   Button,
+  Card,
+  Collapse,
+  Drawer,
+  Dropdown,
   Empty,
-  Tabs,
   Input,
-  message,
-  Spin,
+  List,
   Modal,
   Popconfirm,
   Radio,
+  Space,
+  Spin,
+  Tabs,
+  Tag,
+  Typography,
+  message,
 } from 'antd';
 import {
-  HistoryOutlined,
+  CopyOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
+  EllipsisOutlined,
+  EyeOutlined,
+  FilePptOutlined,
   FileTextOutlined,
+  HistoryOutlined,
+  MessageOutlined,
+  NodeIndexOutlined,
   QuestionCircleOutlined,
   ReloadOutlined,
-  DeleteOutlined,
-  ImportOutlined,
-  DownloadOutlined,
+  SearchOutlined,
 } from '@ant-design/icons';
-import { historyAPI, memoryAPI, reportAPI } from '../services/api';
-import { ConversationMessage, QAHistoryItem } from '../types';
+import { agentLoopAPI, historyAPI, memoryAPI, reportAPI } from '../services/api';
+import { ConversationMessage, QAHistoryItem, TraceSummary } from '../types';
 import { useNavigate } from 'react-router-dom';
 import { useResponsive } from '../hooks/useResponsive';
 import MarkdownRenderer from '../components/MarkdownRenderer';
+import { copyToClipboard } from '../utils';
 
-const { Title, Paragraph, Text } = Typography;
+const { Paragraph, Text } = Typography;
 const { Search } = Input;
+
+const MODE_LABELS: Record<string, { label: string; color: string }> = {
+  ai: { label: 'AI 调研', color: 'geekblue' },
+  document: { label: '文档分析', color: 'cyan' },
+  search: { label: '网络搜索', color: 'blue' },
+};
+
+const FORMAT_LABELS: Record<string, string> = {
+  markdown: 'Markdown',
+  word: 'Word',
+  pdf: 'PDF',
+};
+
+const TRACE_STATUS_COLORS: Record<string, string> = {
+  completed: 'success',
+  interrupted: 'warning',
+  failed: 'error',
+  llm_error: 'error',
+  max_loops_reached: 'warning',
+  token_exhausted: 'warning',
+};
 
 const HistoryPage: React.FC = () => {
   const { isMobile } = useResponsive();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [memoryLoading, setMemoryLoading] = useState(false);
+  const [tracesLoading, setTracesLoading] = useState(false);
   const [conversations, setConversations] = useState<ConversationMessage[]>([]);
   const [qaHistory, setQaHistory] = useState<QAHistoryItem[]>([]);
   const [reports, setReports] = useState<any[]>([]);
+  const [traces, setTraces] = useState<TraceSummary[]>([]);
+  const [reportFilter, setReportFilter] = useState('');
+  const [qaFilter, setQaFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState('reports');
+
+  // 报告预览抽屉
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewReport, setPreviewReport] = useState<any>(null);
+
+  // 执行轨迹详情抽屉
+  const [traceDrawerOpen, setTraceDrawerOpen] = useState(false);
+  const [traceDetailLoading, setTraceDetailLoading] = useState(false);
+  const [traceDetail, setTraceDetail] = useState<any>(null);
+
+  // 报告下载弹窗
   const [downloadModalVisible, setDownloadModalVisible] = useState(false);
   const [downloadFormat, setDownloadFormat] = useState('markdown');
   const [downloading, setDownloading] = useState(false);
   const [currentReport, setCurrentReport] = useState<any>(null);
-
-  useEffect(() => {
-    loadHistory();
-    loadReports();
-
-    // 监听报告保存事件，自动刷新列表
-    const handleReportSaved = () => {
-      loadReports();
-    };
-    window.addEventListener('report-saved', handleReportSaved);
-    return () => window.removeEventListener('report-saved', handleReportSaved);
-  }, []);
 
   const loadHistory = async () => {
     setLoading(true);
     try {
       const response = await historyAPI.getHistory(100);
       if (response.success && response.data) {
-        setConversations(response.data.conversations);
-        setQaHistory(response.data.qa_history);
+        setConversations(response.data.conversations || []);
+        setQaHistory(response.data.qa_history || []);
       }
     } catch (error) {
       console.error('加载历史记录失败:', error);
@@ -86,13 +122,40 @@ const HistoryPage: React.FC = () => {
     }
   };
 
+  const loadTraces = async () => {
+    setTracesLoading(true);
+    try {
+      const response = await agentLoopAPI.listTraces();
+      if (response.success && response.data?.traces) {
+        setTraces(response.data.traces);
+      }
+    } catch (error) {
+      console.error('加载执行轨迹失败:', error);
+    } finally {
+      setTracesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadHistory();
+    loadReports();
+    loadTraces();
+
+    const handleReportSaved = () => {
+      loadReports();
+      loadTraces();
+    };
+    window.addEventListener('report-saved', handleReportSaved);
+    return () => window.removeEventListener('report-saved', handleReportSaved);
+  }, []);
+
   const handleSearchMemory = async (query: string) => {
     if (!query.trim()) {
       message.warning('请输入搜索关键词');
       return;
     }
 
-    setLoading(true);
+    setMemoryLoading(true);
     try {
       const response = await memoryAPI.search(query, 10);
       if (response.success && response.data) {
@@ -103,7 +166,43 @@ const HistoryPage: React.FC = () => {
       console.error('搜索记忆失败:', error);
       message.error('搜索记忆失败');
     } finally {
-      setLoading(false);
+      setMemoryLoading(false);
+    }
+  };
+
+  const handlePreviewReport = async (report: any) => {
+    setPreviewOpen(true);
+    setPreviewLoading(true);
+    setPreviewReport({ ...report, content: '' });
+    try {
+      const response = await reportAPI.get(report.id);
+      if (response.success && response.data) {
+        setPreviewReport(response.data);
+      } else {
+        message.error('加载报告详情失败');
+      }
+    } catch {
+      message.error('加载报告详情失败');
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleInspectTrace = async (traceId: string) => {
+    setTraceDrawerOpen(true);
+    setTraceDetailLoading(true);
+    setTraceDetail(null);
+    try {
+      const res = await agentLoopAPI.getTrace(traceId);
+      if (res.success && res.data) {
+        setTraceDetail(res.data);
+      } else {
+        message.error('读取轨迹详情失败');
+      }
+    } catch {
+      message.error('读取轨迹详情失败');
+    } finally {
+      setTraceDetailLoading(false);
     }
   };
 
@@ -111,36 +210,37 @@ const HistoryPage: React.FC = () => {
     try {
       await reportAPI.delete(reportId);
       message.success('删除成功');
+      if (previewReport?.id === reportId) {
+        setPreviewOpen(false);
+      }
       loadReports();
-    } catch (error) {
+    } catch {
       message.error('删除失败');
     }
   };
 
   const handleImportToQA = async (report: any) => {
-    // 先获取完整报告内容
     try {
-      const response = await reportAPI.get(report.id);
-      if (response.success && response.data) {
-        navigate('/qa', { state: { reportContent: response.data.content, reportTopic: response.data.topic } });
+      const content = report.content || (await reportAPI.get(report.id)).data?.content;
+      if (content) {
+        navigate('/qa', { state: { reportContent: content, reportTopic: report.topic } });
       } else {
         message.error('获取报告内容失败');
       }
-    } catch (error) {
+    } catch {
       message.error('获取报告内容失败');
     }
   };
 
   const handleImportToPPT = async (report: any) => {
-    // 先获取完整报告内容
     try {
-      const response = await reportAPI.get(report.id);
-      if (response.success && response.data) {
-        navigate('/ppt', { state: { reportContent: response.data.content } });
+      const content = report.content || (await reportAPI.get(report.id)).data?.content;
+      if (content) {
+        navigate('/ppt', { state: { reportContent: content } });
       } else {
         message.error('获取报告内容失败');
       }
-    } catch (error) {
+    } catch {
       message.error('获取报告内容失败');
     }
   };
@@ -155,23 +255,21 @@ const HistoryPage: React.FC = () => {
     if (!currentReport) return;
     setDownloading(true);
     try {
-      // 1. 获取报告内容
-      const response = await reportAPI.get(currentReport.id);
-      if (!response.success || !response.data) {
+      const content =
+        currentReport.content || (await reportAPI.get(currentReport.id)).data?.content;
+      if (!content) {
         message.error('获取报告内容失败');
         return;
       }
-      // 2. 调用后端导出接口
       const exportRes = await reportAPI.export(
-        response.data.content,
+        content,
         downloadFormat,
-        currentReport.topic || 'report'
+        currentReport.topic || 'report',
       );
       if (!exportRes.success || !exportRes.data) {
         message.error('导出失败');
         return;
       }
-      // 3. 下载生成的文件
       const downloadUrl = reportAPI.download(exportRes.data.filename);
       const link = document.createElement('a');
       link.href = downloadUrl;
@@ -181,15 +279,19 @@ const HistoryPage: React.FC = () => {
       document.body.removeChild(link);
       message.success('下载成功');
       setDownloadModalVisible(false);
-    } catch (error) {
+    } catch {
       message.error('下载失败');
     } finally {
       setDownloading(false);
     }
   };
 
-  const formatTime = (timestamp: string) => {
-    return new Date(timestamp).toLocaleString('zh-CN', {
+  const formatTime = (timestamp?: string) => {
+    if (!timestamp) return '-';
+    const normalized = timestamp.includes('T') ? timestamp : timestamp.replace(' ', 'T');
+    const dt = new Date(normalized);
+    if (Number.isNaN(dt.getTime())) return timestamp;
+    return dt.toLocaleString('zh-CN', {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -198,83 +300,316 @@ const HistoryPage: React.FC = () => {
     });
   };
 
+  const filteredReports = useMemo(() => {
+    const q = reportFilter.trim().toLowerCase();
+    if (!q) return reports;
+    return reports.filter(
+      (r) =>
+        (r.topic || '').toLowerCase().includes(q) ||
+        (r.content_preview || '').toLowerCase().includes(q),
+    );
+  }, [reports, reportFilter]);
+
+  const filteredQA = useMemo(() => {
+    const q = qaFilter.trim().toLowerCase();
+    if (!q) return qaHistory;
+    return qaHistory.filter((item) => {
+      const msgs = item.messages || [];
+      return (
+        msgs.some((m) => (m.content || '').toLowerCase().includes(q)) ||
+        (item.report_topic || '').toLowerCase().includes(q)
+      );
+    });
+  }, [qaHistory, qaFilter]);
+
   const tabItems = [
     {
       key: 'reports',
       label: (
         <span>
-          <FileTextOutlined />
-          历史报告
+          <FileTextOutlined /> 历史报告 ({reports.length})
         </span>
       ),
       children: (
         <Card>
-          {reports.length === 0 ? (
-            <Empty description="暂无历史报告" />
+          <div style={{ marginBottom: 14 }}>
+            <Input
+              prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+              placeholder="按报告标题或摘要关键词筛选..."
+              value={reportFilter}
+              onChange={(e) => setReportFilter(e.target.value)}
+              allowClear
+            />
+          </div>
+          {filteredReports.length === 0 ? (
+            <Empty description={reports.length === 0 ? '暂无历史报告' : '未找到匹配的报告'} />
           ) : (
             <List
-              dataSource={reports}
-              renderItem={(item) => (
-                <List.Item
-                  actions={[
-                    <Button
-                      type="link"
-                      icon={<DownloadOutlined />}
-                      onClick={() => handleDownloadReport(item)}
-                    >
-                      下载
-                    </Button>,
-                    <Button
-                      type="link"
-                      icon={<ImportOutlined />}
-                      onClick={() => handleImportToQA(item)}
-                    >
-                      导入问答
-                    </Button>,
-                    <Button
-                      type="link"
-                      icon={<ImportOutlined />}
-                      onClick={() => handleImportToPPT(item)}
-                    >
-                      导入PPT
-                    </Button>,
-                    <Popconfirm
-                      title="确定删除此报告吗？"
-                      onConfirm={() => handleDeleteReport(item.id)}
-                    >
-                      <Button type="link" danger icon={<DeleteOutlined />}>
-                        删除
-                      </Button>
-                    </Popconfirm>,
-                  ]}
-                >
-                  <List.Item.Meta
-                    title={
-                      <Space>
-                        <Text strong>{item.topic}</Text>
-                        <Tag color="blue">{item.mode}</Tag>
-                        <Tag color="green">{item.format}</Tag>
-                      </Space>
-                    }
-                    description={
-                      <div>
-                        <Text type="secondary">{formatTime(item.created_at)}</Text>
-                        <br />
-                        <Text type="secondary" ellipsis style={{ maxWidth: 500 }}>
-                          {item.content_preview}
-                        </Text>
-                      </div>
-                    }
-                  />
-                </List.Item>
-              )}
-              pagination={{
-                pageSize: 10,
-                showSizeChanger: true,
-                showQuickJumper: true,
+              dataSource={filteredReports}
+              renderItem={(item) => {
+                const modeInfo = MODE_LABELS[item.mode] || { label: item.mode || '报告', color: 'default' };
+                const actions = isMobile
+                  ? [
+                      <Button
+                        key="view"
+                        type="link"
+                        size="small"
+                        icon={<EyeOutlined />}
+                        onClick={() => handlePreviewReport(item)}
+                      >
+                        阅读
+                      </Button>,
+                      <Dropdown
+                        key="more"
+                        menu={{
+                          items: [
+                            { key: 'download', label: '导出下载', icon: <DownloadOutlined />, onClick: () => handleDownloadReport(item) },
+                            { key: 'qa', label: '导入智能问答', icon: <QuestionCircleOutlined />, onClick: () => handleImportToQA(item) },
+                            { key: 'ppt', label: '导入制作 PPT', icon: <FilePptOutlined />, onClick: () => handleImportToPPT(item) },
+                            { type: 'divider' },
+                            { key: 'delete', label: '删除报告', danger: true, icon: <DeleteOutlined />, onClick: () => handleDeleteReport(item.id) },
+                          ],
+                        }}
+                      >
+                        <Button type="text" size="small" icon={<EllipsisOutlined />} aria-label="更多操作" />
+                      </Dropdown>,
+                    ]
+                  : [
+                      <Button key="view" type="link" icon={<EyeOutlined />} onClick={() => handlePreviewReport(item)}>
+                        阅读
+                      </Button>,
+                      <Button key="download" type="link" icon={<DownloadOutlined />} onClick={() => handleDownloadReport(item)}>
+                        导出
+                      </Button>,
+                      <Button key="qa" type="link" icon={<QuestionCircleOutlined />} onClick={() => handleImportToQA(item)}>
+                        问答
+                      </Button>,
+                      <Button key="ppt" type="link" icon={<FilePptOutlined />} onClick={() => handleImportToPPT(item)}>
+                        PPT
+                      </Button>,
+                      <Popconfirm
+                        key="delete"
+                        title="确定删除此报告吗？"
+                        onConfirm={() => handleDeleteReport(item.id)}
+                      >
+                        <Button type="link" danger icon={<DeleteOutlined />}>
+                          删除
+                        </Button>
+                      </Popconfirm>,
+                    ];
+
+                return (
+                  <List.Item actions={actions}>
+                    <List.Item.Meta
+                      title={
+                        <Space wrap size={6}>
+                          <Button
+                            type="link"
+                            onClick={() => handlePreviewReport(item)}
+                            style={{ padding: 0, height: 'auto', fontWeight: 600, fontSize: 15, color: '#0f172a' }}
+                          >
+                            {item.topic}
+                          </Button>
+                          <Tag color={modeInfo.color} style={{ margin: 0 }}>{modeInfo.label}</Tag>
+                          <Tag color="green" style={{ margin: 0 }}>{FORMAT_LABELS[item.format] || item.format}</Tag>
+                        </Space>
+                      }
+                      description={
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>
+                            {formatTime(item.created_at)}
+                          </Text>
+                          {item.content_preview && (
+                            <Paragraph
+                              type="secondary"
+                              ellipsis={{ rows: 2 }}
+                              style={{ margin: '4px 0 0', fontSize: 13 }}
+                            >
+                              {item.content_preview}
+                            </Paragraph>
+                          )}
+                        </div>
+                      }
+                    />
+                  </List.Item>
+                );
               }}
+              pagination={{ pageSize: 10, showSizeChanger: true }}
             />
           )}
+        </Card>
+      ),
+    },
+    {
+      key: 'qa',
+      label: (
+        <span>
+          <QuestionCircleOutlined /> 问答历史 ({qaHistory.length})
+        </span>
+      ),
+      children: (
+        <Card>
+          <div style={{ marginBottom: 14 }}>
+            <Input
+              prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+              placeholder="搜索问答关键词..."
+              value={qaFilter}
+              onChange={(e) => setQaFilter(e.target.value)}
+              allowClear
+            />
+          </div>
+          {filteredQA.length === 0 ? (
+            <Empty description={qaHistory.length === 0 ? '暂无问答历史' : '未找到匹配的问答'} />
+          ) : (
+            <List
+              dataSource={filteredQA}
+              renderItem={(item) => {
+                const msgs =
+                  item.messages?.length > 0
+                    ? item.messages
+                    : [
+                        ...((item as any).question ? [{ role: 'user', content: (item as any).question }] : []),
+                        ...((item as any).answer ? [{ role: 'assistant', content: (item as any).answer }] : []),
+                      ];
+                const firstQ = msgs.find((m) => m.role === 'user');
+                const turns = Math.max(1, Math.floor(msgs.length / 2));
+
+                return (
+                  <List.Item
+                    actions={[
+                      <Button
+                        key="resume"
+                        type="primary"
+                        ghost
+                        size="small"
+                        icon={<MessageOutlined />}
+                        onClick={() =>
+                          navigate('/qa', {
+                            state: { qaSession: { ...item, messages: msgs } },
+                          })
+                        }
+                      >
+                        继续对话
+                      </Button>,
+                    ]}
+                  >
+                    <List.Item.Meta
+                      title={
+                        <Space wrap size={6}>
+                          <Tag color="geekblue" style={{ margin: 0 }}>{turns} 轮对话</Tag>
+                          <Text strong>{firstQ?.content || '空对话'}</Text>
+                          <Text type="secondary" style={{ fontSize: 12 }}>
+                            {formatTime(item.timestamp)}
+                          </Text>
+                        </Space>
+                      }
+                      description={
+                        <div style={{ marginTop: 8 }}>
+                          <Collapse
+                            size="small"
+                            ghost
+                            items={[
+                              {
+                                key: 'turns',
+                                label: <Text type="secondary" style={{ fontSize: 12 }}>展开查看全部 {msgs.length} 条消息</Text>,
+                                children: (
+                                  <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                                    {msgs.map((m, idx) => (
+                                      <div
+                                        key={idx}
+                                        style={{
+                                          padding: '8px 12px',
+                                          borderRadius: 8,
+                                          background: m.role === 'user' ? '#eef2ff' : '#f8fafc',
+                                          border: '1px solid #e2e8f0',
+                                        }}
+                                      >
+                                        <Tag color={m.role === 'user' ? 'geekblue' : 'green'} style={{ marginBottom: 4 }}>
+                                          {m.role === 'user' ? '提问' : 'AI 回答'}
+                                        </Tag>
+                                        {m.role === 'user' ? (
+                                          <div style={{ whiteSpace: 'pre-wrap', fontSize: 13 }}>{m.content}</div>
+                                        ) : (
+                                          <MarkdownRenderer content={m.content || ''} variant="compact" />
+                                        )}
+                                      </div>
+                                    ))}
+                                  </Space>
+                                ),
+                              },
+                            ]}
+                          />
+                        </div>
+                      }
+                    />
+                  </List.Item>
+                );
+              }}
+              pagination={{ pageSize: 10, showSizeChanger: true }}
+            />
+          )}
+        </Card>
+      ),
+    },
+    {
+      key: 'traces',
+      label: (
+        <span>
+          <NodeIndexOutlined /> 执行轨迹 ({traces.length})
+        </span>
+      ),
+      children: (
+        <Card>
+          <Spin spinning={tracesLoading}>
+            {traces.length === 0 ? (
+              <Empty description="暂无 Agent 执行轨迹" />
+            ) : (
+              <List
+                dataSource={traces}
+                renderItem={(trace) => (
+                  <List.Item
+                    actions={[
+                      <Button
+                        key="detail"
+                        type="link"
+                        icon={<EyeOutlined />}
+                        onClick={() => handleInspectTrace(trace.trace_id)}
+                      >
+                        查看轨迹
+                      </Button>,
+                    ]}
+                  >
+                    <List.Item.Meta
+                      title={
+                        <Space wrap size={6}>
+                          <Tag style={{ margin: 0 }}>#{trace.trace_id}</Tag>
+                          <Tag color={TRACE_STATUS_COLORS[trace.status] || 'default'} style={{ margin: 0 }}>
+                            {trace.status || 'unknown'}
+                          </Tag>
+                          {trace.total_tokens > 0 && (
+                            <Tag color="purple" style={{ margin: 0 }}>
+                              {trace.total_tokens} tokens
+                            </Tag>
+                          )}
+                        </Space>
+                      }
+                      description={
+                        <div>
+                          <Paragraph ellipsis={{ rows: 2 }} style={{ margin: '4px 0', color: '#334155' }}>
+                            {trace.goal}
+                          </Paragraph>
+                          <Text type="secondary" style={{ fontSize: 12 }}>
+                            开始: {formatTime(trace.started_at)} · 结束: {formatTime(trace.finished_at)}
+                          </Text>
+                        </div>
+                      }
+                    />
+                  </List.Item>
+                )}
+                pagination={{ pageSize: 10 }}
+              />
+            )}
+          </Spin>
         </Card>
       ),
     },
@@ -282,8 +617,7 @@ const HistoryPage: React.FC = () => {
       key: 'conversations',
       label: (
         <span>
-          <HistoryOutlined />
-          对话历史
+          <HistoryOutlined /> 对话历史 ({conversations.length})
         </span>
       ),
       children: (
@@ -297,89 +631,27 @@ const HistoryPage: React.FC = () => {
                 <List.Item>
                   <List.Item.Meta
                     avatar={
-                      <Tag color={item.role === 'user' ? 'blue' : 'green'}>
-                        {item.role === 'user' ? '用户' : 'AI助手'}
+                      <Tag color={item.role === 'user' ? 'geekblue' : 'green'}>
+                        {item.role === 'user' ? '用户' : 'AI'}
                       </Tag>
                     }
                     title={
-                      <Space>
-                        <Text strong>{item.role === 'user' ? '用户' : 'AI助手'}</Text>
-                        <Text type="secondary" style={{ fontSize: 12 }}>
-                          {formatTime(item.timestamp)}
-                        </Text>
-                      </Space>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        {formatTime(item.timestamp)}
+                      </Text>
                     }
                     description={
-                      <div style={{ whiteSpace: 'pre-wrap', maxHeight: 100, overflow: 'hidden' }}>
+                      <Paragraph
+                        ellipsis={{ rows: 3, expandable: true, symbol: '展开全部' }}
+                        style={{ margin: 0, whiteSpace: 'pre-wrap' }}
+                      >
                         {item.content}
-                      </div>
+                      </Paragraph>
                     }
                   />
                 </List.Item>
               )}
-              pagination={{
-                pageSize: 10,
-                showSizeChanger: true,
-                showQuickJumper: true,
-              }}
-            />
-          )}
-        </Card>
-      ),
-    },
-    {
-      key: 'qa',
-      label: (
-        <span>
-          <QuestionCircleOutlined />
-          问答历史
-        </span>
-      ),
-      children: (
-        <Card>
-          {qaHistory.length === 0 ? (
-            <Empty description="暂无问答历史" />
-          ) : (
-            <List
-              dataSource={qaHistory}
-              renderItem={(item) => {
-                // 兼容旧格式
-                const msgs = item.messages?.length > 0
-                  ? item.messages
-                  : [
-                      ...(item as any).question ? [{ role: 'user', content: (item as any).question }] : [],
-                      ...(item as any).answer ? [{ role: 'assistant', content: (item as any).answer }] : [],
-                    ];
-                const firstQ = msgs.find((m: any) => m.role === 'user');
-                const firstA = msgs.find((m: any) => m.role === 'assistant');
-                return (
-                <List.Item>
-                  <List.Item.Meta
-                    title={
-                      <Space>
-                        <Tag color="orange">问题</Tag>
-                        <Text strong>{firstQ?.content || '空对话'}</Text>
-                        <Text type="secondary" style={{ fontSize: 12 }}>
-                          {formatTime(item.timestamp)}
-                        </Text>
-                      </Space>
-                    }
-                    description={
-                      <div>
-                        <Tag color="green">回答</Tag>
-                        <div style={{ marginTop: 8 }}>
-                          <MarkdownRenderer content={firstA?.content || ''} variant="compact" />
-                        </div>
-                      </div>
-                    }
-                  />
-                </List.Item>
-              );}}
-              pagination={{
-                pageSize: 10,
-                showSizeChanger: true,
-                showQuickJumper: true,
-              }}
+              pagination={{ pageSize: 10, showSizeChanger: true }}
             />
           )}
         </Card>
@@ -389,83 +661,76 @@ const HistoryPage: React.FC = () => {
       key: 'memory',
       label: (
         <span>
-          <FileTextOutlined />
-          记忆搜索
+          <SearchOutlined /> 记忆搜索
         </span>
       ),
       children: (
         <Card>
           <div style={{ marginBottom: 16 }}>
             <Search
-              placeholder="搜索记忆内容..."
+              placeholder="输入关键词检索长期向量记忆..."
               enterButton="搜索"
               size="large"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onSearch={handleSearchMemory}
-              loading={loading}
+              loading={memoryLoading}
             />
           </div>
-
-          {searchResults.length > 0 ? (
-            <List
-              dataSource={searchResults}
-              renderItem={(item) => (
-                <List.Item>
-                  <List.Item.Meta
-                    title={
-                      <Space>
-                        <Text strong>记忆片段</Text>
-                        <Text type="secondary" style={{ fontSize: 12 }}>
-                          {formatTime(item.timestamp)}
-                        </Text>
-                      </Space>
-                    }
-                    description={item.content}
-                  />
-                </List.Item>
-              )}
-            />
-          ) : (
-            <Empty description="输入关键词搜索记忆" />
-          )}
+          <Spin spinning={memoryLoading}>
+            {searchResults.length > 0 ? (
+              <List
+                dataSource={searchResults}
+                renderItem={(item) => (
+                  <List.Item>
+                    <List.Item.Meta
+                      title={
+                        <Space>
+                          <Text strong>记忆片段</Text>
+                          <Text type="secondary" style={{ fontSize: 12 }}>
+                            {formatTime(item.timestamp)}
+                          </Text>
+                        </Space>
+                      }
+                      description={<Paragraph style={{ margin: 0 }}>{item.content}</Paragraph>}
+                    />
+                  </List.Item>
+                )}
+              />
+            ) : (
+              <Empty description="输入关键词搜索长期记忆" />
+            )}
+          </Spin>
         </Card>
       ),
     },
   ];
 
   return (
-    <div style={{ padding: isMobile ? '12px 0' : '24px 0' }}>
-      <div style={{
-        display: 'flex',
-        flexDirection: isMobile ? 'column' : 'row',
-        justifyContent: 'space-between',
-        alignItems: isMobile ? 'flex-start' : 'center',
-        marginBottom: isMobile ? 12 : 24,
-        gap: isMobile ? 8 : 0,
-      }}>
-        <div>
-          <Title level={isMobile ? 3 : 2} style={{ margin: 0 }}>
-            <HistoryOutlined style={{ marginRight: 12 }} />
-            历史记录
-          </Title>
-          <Paragraph style={{ margin: 0, marginTop: isMobile ? 4 : 8 }}>
-            查看历史报告、对话记录和问答历史
-          </Paragraph>
-        </div>
-        <Space>
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={() => {
-              loadHistory();
-              loadReports();
-            }}
-            loading={loading}
-            size={isMobile ? 'small' : 'middle'}
-          >
-            刷新
-          </Button>
-        </Space>
+    <div style={{ padding: '4px 0' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: 14,
+          flexWrap: 'wrap',
+          gap: 8,
+        }}
+      >
+        <Text type="secondary">统一管理已生成报告、多轮问答会话、长期记忆与 Agent 执行轨迹</Text>
+        <Button
+          icon={<ReloadOutlined />}
+          onClick={() => {
+            loadHistory();
+            loadReports();
+            loadTraces();
+          }}
+          loading={loading}
+          size={isMobile ? 'small' : 'middle'}
+        >
+          刷新全部
+        </Button>
       </div>
 
       <Spin spinning={loading}>
@@ -476,6 +741,102 @@ const HistoryPage: React.FC = () => {
           size={isMobile ? 'small' : 'middle'}
         />
       </Spin>
+
+      {/* 历史报告完整阅读抽屉 */}
+      <Drawer
+        title={previewReport?.topic || '报告预览'}
+        placement="right"
+        width={isMobile ? '95vw' : 760}
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        extra={
+          previewReport?.content && (
+            <Space size={6}>
+              <Button
+                size="small"
+                icon={<CopyOutlined />}
+                onClick={async () => {
+                  const ok = await copyToClipboard(previewReport.content);
+                  message[ok ? 'success' : 'error'](ok ? '报告已复制' : '复制失败');
+                }}
+              >
+                复制
+              </Button>
+              <Button size="small" icon={<DownloadOutlined />} onClick={() => handleDownloadReport(previewReport)}>
+                导出
+              </Button>
+              <Button size="small" type="primary" onClick={() => handleImportToQA(previewReport)}>
+                进入问答
+              </Button>
+            </Space>
+          )
+        }
+      >
+        {previewLoading ? (
+          <div style={{ textAlign: 'center', padding: 48 }}>
+            <Spin size="large" />
+          </div>
+        ) : previewReport?.content ? (
+          <MarkdownRenderer content={previewReport.content} />
+        ) : (
+          <Empty description="报告内容为空" />
+        )}
+      </Drawer>
+
+      {/* Agent 执行轨迹详情抽屉 */}
+      <Drawer
+        title={`执行轨迹详情 ${traceDetail?.trace_id ? `#${traceDetail.trace_id}` : ''}`}
+        placement="right"
+        width={isMobile ? '95vw' : 680}
+        open={traceDrawerOpen}
+        onClose={() => setTraceDrawerOpen(false)}
+      >
+        {traceDetailLoading ? (
+          <div style={{ textAlign: 'center', padding: 48 }}>
+            <Spin size="large" />
+          </div>
+        ) : traceDetail ? (
+          <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            <Card size="small">
+              <Space wrap>
+                <Tag color={TRACE_STATUS_COLORS[traceDetail.status] || 'default'}>{traceDetail.status}</Tag>
+                <Tag color="purple">Tokens: {traceDetail.total_tokens || 0}</Tag>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {formatTime(traceDetail.started_at)} → {formatTime(traceDetail.finished_at)}
+                </Text>
+              </Space>
+              <Paragraph style={{ margin: '8px 0 0', fontSize: 13 }}>{traceDetail.goal}</Paragraph>
+            </Card>
+            <List
+              size="small"
+              bordered
+              dataSource={traceDetail.steps || []}
+              renderItem={(step: any, index: number) => (
+                <List.Item>
+                  <div style={{ width: '100%' }}>
+                    <Space size={6} style={{ marginBottom: 4 }}>
+                      <Tag>{index + 1}</Tag>
+                      <Tag color={step.role === 'tool' ? 'green' : step.role === 'assistant' ? 'geekblue' : 'default'}>
+                        {step.role || step.type}
+                      </Tag>
+                    </Space>
+                    {step.content && (
+                      <Paragraph
+                        ellipsis={{ rows: 4, expandable: true, symbol: '展开' }}
+                        style={{ margin: 0, fontSize: 12, whiteSpace: 'pre-wrap' }}
+                      >
+                        {step.content}
+                      </Paragraph>
+                    )}
+                  </div>
+                </List.Item>
+              )}
+            />
+          </Space>
+        ) : (
+          <Empty description="暂无轨迹数据" />
+        )}
+      </Drawer>
 
       <Modal
         title="选择下载格式"
