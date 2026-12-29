@@ -168,9 +168,47 @@ def test_citation_verifier_grounding_and_hallucination_detection():
     clean_res = verify_report_citations(
         "本文核心实验见表 1 [P4]，方法沿用 [arXiv:1706.03762]。",
         known_arxiv_ids=["1706.03762"],
+        paper_page_counts={"1706.03762": 15},
+        strict_scope=True,
     )
     assert clean_res["status"] == "verified"
     assert clean_res["grounding_rate"] == 1.0
+
+    # 作者/年份张冠李戴检测
+    mismatch_res = verify_report_citations(
+        "Smith et al. (2022) [arXiv:1706.03762] 提出了自注意力架构。",
+        known_arxiv_ids=["1706.03762"],
+        extra_papers={
+            "1706.03762": {
+                "title": "Attention Is All You Need",
+                "authors": ["Ashish Vaswani", "Noam Shazeer"],
+                "published": "2017-06-12",
+            }
+        },
+        strict_scope=True,
+    )
+    assert mismatch_res["status"] == "warning"
+    assert "author_year_mismatch" in mismatch_res["issue_types"]
+    assert mismatch_res["metadata_mismatches_count"] >= 1
+
+    # 页码锚点越界检测
+    oob_res = verify_report_citations(
+        "消融实验见表 5 [P42] [arXiv:1706.03762]。",
+        known_arxiv_ids=["1706.03762"],
+        paper_page_counts={"1706.03762": 15},
+        strict_scope=True,
+    )
+    assert oob_res["status"] == "warning"
+    assert "page_anchor_out_of_bounds" in oob_res["issue_types"]
+
+    # 严格作用域跨论文未检索污染检测
+    cross_res = verify_report_citations(
+        "对比未在本轮检索池中的论文 [arXiv:2305.10601]。",
+        known_arxiv_ids=["1706.03762"],
+        strict_scope=True,
+    )
+    assert cross_res["status"] == "warning"
+    assert "cross_paper_unretrieved" in cross_res["issue_types"]
 
 
 def test_papers_api_routes_and_security(client):
