@@ -9,6 +9,8 @@ from .code_runner import RunCodeTool
 from .report_gen import GenerateReportTool, ModifyReportTool
 from .ppt_gen import GeneratePPTTool
 from .ask_user import AskUserTool
+from .arxiv_tools import ArxivSearchTool, FetchArxivPaperTool
+from .citation_verifier import VerifyCitationsTool
 
 
 def register_all_tools():
@@ -67,4 +69,25 @@ def register_all_tools():
     registry.register(Tool(
         name=au.name, description=au.description, parameters=au.parameters,
         execute=au.execute, timeout=au.timeout, group="full"
+    ))
+
+    # arxiv_search: 属于 search_only 分组（对所有研究/报告/问答/PPT 模式均可见）
+    axs = ArxivSearchTool()
+    registry.register(Tool(
+        name=axs.name, description=axs.description, parameters=axs.parameters,
+        execute=axs.execute, timeout=axs.timeout, group="search_only"
+    ))
+
+    # fetch_arxiv_paper: 属于 search_only 分组（下载并结构化解析双栏 PDF）
+    fap = FetchArxivPaperTool()
+    registry.register(Tool(
+        name=fap.name, description=fap.description, parameters=fap.parameters,
+        execute=fap.execute, timeout=fap.timeout, group="search_only"
+    ))
+
+    # verify_citations: 属于 report 分组（核验引用溯源并产出 BibTeX）
+    vc = VerifyCitationsTool()
+    registry.register(Tool(
+        name=vc.name, description=vc.description, parameters=vc.parameters,
+        execute=vc.execute, timeout=vc.timeout, group="report"
     ))
