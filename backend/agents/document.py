@@ -128,8 +128,13 @@ def _match_academic_section(line: str) -> Optional[tuple[str, str]]:
     stripped = re.sub(r"\s+", " ", (line or "")).strip()
     if not stripped or len(stripped) > 90:
         return None
-    # 排除明显是正文句子（以句号/逗号结尾且较长）
+    # 排除数学公式行或明显正文长句
+    if any(sym in stripped for sym in ("=", "·", "∑", "∈", "≤", "≥", "→")):
+        return None
     if len(stripped) > 40 and stripped.endswith((".", ",", ";")):
+        return None
+    # 英文无编号标题要求首字母大写，防止把正文小写词（如 "model ..."）误判为章节
+    if stripped[0].isascii() and stripped[0].islower():
         return None
     for key, pattern in _ACADEMIC_SECTION_PATTERNS:
         if pattern.match(stripped):
@@ -138,6 +143,12 @@ def _match_academic_section(line: str) -> Optional[tuple[str, str]]:
     if re.match(r"^(?:\d+(?:\.\d+){0,2}|[IVX]+)\.?\s+[A-Z][A-Za-z0-9\-\s:&/]{2,60}$", stripped):
         return "section", stripped
     return None
+
+
+_RUNIN_SECTION_RE = re.compile(
+    r"^(Abstract|Introduction|Method(?:ology)?|Experiments?|Discussion|Limitations?|Conclusion(?:s)?)\.\s+(.+)$"
+)
+_PURE_SEC_NUM_RE = re.compile(r"^(?:\d+(?:\.\d+){0,2}|[IVX]+)\.?$")
 
 
 def parse_academic_pdf_sync(
@@ -149,10 +160,14 @@ def parse_academic_pdf_sync(
     同步执行学术论文 PDF 结构化解析：
     - 双栏坐标重排（恢复正确阅读顺序）
     - 自动章节切分（Abstract / Introduction / Method / Experiments / Limitations / Conclusion / References）
+    - 兼容 NeurIPS/ICLR 编号换行标题（"1\\nIntroduction"）与同行 run-in 标题（"Conclusion. ..."）
     - 注入 [P{page}] 页码锚点
     - 默认剥离 References 尾部噪音并输出 Token 降噪统计
     """
-    import fitz  # PyMuPDF
+    try:
+        import pymupdf as fitz  # PyMuPDF >= 1.24
+    except ImportError:
+        import fitz  # type: ignore
 
     if not os.path.exists(file_path):
         raise FileNotFoundError(f"PDF 文件不存在: {file_path}")
@@ -192,7 +207,26 @@ def parse_academic_pdf_sync(
                     continue
 
                 first_line = lines[0]
-                matched = _match_academic_section(first_line)
+                remainder_lines = lines[1:]
+
+                # 兼容 NeurIPS/ICLR PDF 中编号与标题换行拆分（如 "1\nIntroduction"）
+                if _PURE_SEC_NUM_RE.match(first_line) and len(lines) >= 2:
+                    candidate = f"{first_line} {lines[1]}"
+                    matched = _match_academic_section(candidate)
+                    if matched:
+                        remainder_lines = lines[2:]
+                else:
+                    matched = _match_academic_section(first_line)
+
+                # 兼容同行 run-in 标题（如 "Conclusion. The associative ..."）
+                runin_remainder = ""
+                if not matched:
+                    runin = _RUNIN_SECTION_RE.match(first_line)
+                    if runin:
+                        matched = _match_academic_section(runin.group(1))
+                        if matched:
+                            runin_remainder = runin.group(2).strip()
+
                 if matched:
                     sec_key, sec_title = matched
                     if sec_key == "references":
@@ -209,7 +243,8 @@ def parse_academic_pdf_sync(
                         "chunks": [],
                     }
                     sections.append(current)
-                    remainder = " ".join(lines[1:]).strip()
+                    tail_parts = ([runin_remainder] if runin_remainder else []) + remainder_lines
+                    remainder = " ".join(tail_parts).strip()
                     if remainder:
                         current["chunks"].append(f"[P{page_num}] {remainder}")
                 else:
