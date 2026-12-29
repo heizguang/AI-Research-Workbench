@@ -1,50 +1,117 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
+  Alert,
+  Badge,
+  Button,
   Card,
+  Col,
+  Drawer,
+  Dropdown,
+  Empty,
   Form,
   Input,
-  Select,
-  Button,
-  Upload,
-  Space,
-  Typography,
-  message,
-  Spin,
-  Row,
-  Col,
+  List,
   Modal,
-  Tabs,
-  Dropdown,
-  Drawer,
+  Row,
+  Segmented,
+  Select,
+  Space,
+  Spin,
   Switch,
+  Tabs,
   Tag,
   Tooltip,
+  Typography,
+  Upload,
+  message,
 } from 'antd';
 import {
-  InboxOutlined,
-  FileTextOutlined,
+  BookOutlined,
+  CheckCircleOutlined,
+  CopyOutlined,
+  DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
-  QuestionCircleOutlined,
+  ExperimentOutlined,
   FilePptOutlined,
+  FileTextOutlined,
+  InboxOutlined,
   LayoutOutlined,
-  ThunderboltOutlined,
+  PlusOutlined,
+  QuestionCircleOutlined,
+  SafetyCertificateOutlined,
+  SearchOutlined,
   SettingOutlined,
   StopOutlined,
-  CopyOutlined,
+  ThunderboltOutlined,
+  WarningOutlined,
 } from '@ant-design/icons';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import AgentLoopTrace, { TraceStatus } from '../components/AgentLoopTrace';
 import AskUserModal from '../components/AskUserModal';
 import ToolConfigPanel from '../components/ToolConfigPanel';
-import { reportAPI, documentAPI, pptAPI, agentLoopAPI, getBackendBase } from '../services/api';
-import { ReportMode, ReportFormat, Report, PPTConfig, CanvasFormat, LoopEvent, ToolInfo } from '../types';
+import {
+  agentLoopAPI,
+  documentAPI,
+  getBackendBase,
+  paperAPI,
+  pptAPI,
+  reportAPI,
+} from '../services/api';
+import {
+  ArxivPaper,
+  CanvasFormat,
+  CitationReport,
+  LoopEvent,
+  PPTConfig,
+  PPTTemplateItem,
+  Report,
+  ReportFormat,
+  ReportMode,
+  ResearchMode,
+  ToolInfo,
+} from '../types';
 import { copyToClipboard } from '../utils';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useResponsive } from '../hooks/useResponsive';
 
-const { Paragraph } = Typography;
+const { Paragraph, Text } = Typography;
 const { TextArea } = Input;
+
+interface LocationNavState {
+  initialTopic?: string;
+  initialResearchMode?: ResearchMode;
+  initialArxivIds?: string[];
+}
+
+interface SelectedPaperItem {
+  arxiv_id: string;
+  title?: string;
+  published?: string;
+  primary_category?: string;
+}
+
+const ARXIV_CATEGORIES = [
+  { value: '', label: '全部学科' },
+  { value: 'cs.AI', label: 'cs.AI (人工智能)' },
+  { value: 'cs.CL', label: 'cs.CL (自然语言处理)' },
+  { value: 'cs.LG', label: 'cs.LG (机器学习)' },
+  { value: 'cs.CV', label: 'cs.CV (计算机视觉)' },
+  { value: 'cs.SE', label: 'cs.SE (软件工程)' },
+  { value: 'cs.IR', label: 'cs.IR (信息检索/RAG)' },
+];
+
+const MODE_DESCRIPTIONS: Record<ResearchMode, string> = {
+  single_paper: '单篇深度精读：输出核心总结、方法架构拆解、实验/消融表、复现要点与局限性分析（带 [P页码] 溯源）。',
+  paper_compare: '多论文横向对比：导入 2–5 篇 arXiv 论文或 PDF，自动构建统一维度对比矩阵与工程选型建议。',
+  literature_review: '领域文献综述：Agent 自主检索 arXiv 与开源社区，梳理演进脉络、技术分类树、对比表与 BibTeX。',
+  general: '通用自主研究模式。',
+};
+
+const normalizeIdInput = (raw: string): string[] => {
+  const matches = raw.match(/\b\d{4}\.\d{4,5}(?:v\d+)?\b/gi) || [];
+  return Array.from(new Set(matches.map((m) => m.replace(/v\d+$/i, ''))));
+};
 
 const ReportPage: React.FC = () => {
   const { isMobile } = useResponsive();
@@ -52,14 +119,23 @@ const ReportPage: React.FC = () => {
   const location = useLocation();
   const [form] = Form.useForm();
 
-  useEffect(() => {
-    const initialTopic = (location.state as { initialTopic?: string } | null)?.initialTopic;
-    if (initialTopic) {
-      form.setFieldsValue({ topic: initialTopic });
-    }
-  }, [location.state, form]);
+  const [researchMode, setResearchMode] = useState<ResearchMode>('single_paper');
+  const [selectedPapers, setSelectedPapers] = useState<SelectedPaperItem[]>([]);
+  const [arxivIdInput, setArxivIdInput] = useState('');
+  const [arxivDrawerOpen, setArxivDrawerOpen] = useState(false);
+  const [arxivQuery, setArxivQuery] = useState('');
+  const [arxivCategory, setArxivCategory] = useState('');
+  const [arxivSortBy, setArxivSortBy] = useState<'relevance' | 'submittedDate'>('relevance');
+  const [arxivSearching, setArxivSearching] = useState(false);
+  const [arxivResults, setArxivResults] = useState<ArxivPaper[]>([]);
+  const [previewingPaperId, setPreviewingPaperId] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
+  const [citationReport, setCitationReport] = useState<CitationReport | null>(null);
+  const [verifyingCitations, setVerifyingCitations] = useState(false);
+  const [citationModalOpen, setCitationModalOpen] = useState(false);
+
   const [progressStatus, setProgressStatus] = useState('');
   const [modifying, setModifying] = useState(false);
   const [showModify, setShowModify] = useState(false);
@@ -67,22 +143,24 @@ const ReportPage: React.FC = () => {
   const [pptLoading, setPptLoading] = useState(false);
   const [showPPTConfig, setShowPPTConfig] = useState(false);
   const [pptConfig, setPptConfig] = useState<PPTConfig>({
-    template: 'default',
+    template: 'group_meeting',
     style: 'professional',
     canvasFormat: 'ppt169',
     imageGeneration: false,
     imageStyle: 'realistic',
     colorScheme: 'blue',
   });
+  const [templateItems, setTemplateItems] = useState<PPTTemplateItem[]>([]);
   const [templates, setTemplates] = useState<{
     layouts: Record<string, { summary?: string; canvas_format?: string; page_count?: number; primary_color?: string }>;
     brands: Record<string, { summary?: string; primary_color?: string }>;
   }>({ layouts: {}, brands: {} });
 
-  // 已上传文件（用于展示与移除）
-  const [uploadedFile, setUploadedFile] = useState<{ name: string; path: string } | null>(null);
+  // 支持多份本地论文 PDF/Word 上传
+  const [uploadedFiles, setUploadedFiles] = useState<Array<{ name: string; path: string }>>([]);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [includeSearchWithFile, setIncludeSearchWithFile] = useState(false);
+
   // Agent Loop 实时轨迹、任务控制、工具配置与 AskUser 追问状态
   const [traceEvents, setTraceEvents] = useState<LoopEvent[]>([]);
   const [traceStatus, setTraceStatus] = useState<TraceStatus>('idle');
@@ -98,6 +176,25 @@ const ReportPage: React.FC = () => {
     taskId: string;
   }>({ visible: false, question: '', toolCallId: '', taskId: '' });
 
+  // 接收首页快捷启动状态
+  useEffect(() => {
+    const navState = (location.state as LocationNavState | null) || null;
+    if (!navState) return;
+    if (navState.initialResearchMode) {
+      setResearchMode(navState.initialResearchMode);
+    }
+    if (navState.initialTopic) {
+      form.setFieldsValue({ topic: navState.initialTopic });
+    }
+    if (navState.initialArxivIds && navState.initialArxivIds.length > 0) {
+      setSelectedPapers(
+        navState.initialArxivIds.map((aid) => ({
+          arxiv_id: aid.replace(/v\d+$/i, ''),
+        })),
+      );
+    }
+  }, [location.state, form]);
+
   const loadTools = async () => {
     try {
       const res = await agentLoopAPI.getTools();
@@ -111,6 +208,37 @@ const ReportPage: React.FC = () => {
 
   useEffect(() => {
     loadTools();
+  }, []);
+
+  useEffect(() => {
+    const loadTemplates = async () => {
+      try {
+        const response = await pptAPI.getTemplates();
+        if (response.success && response.data) {
+          setTemplateItems(response.data.items || []);
+          setTemplates({
+            layouts: response.data.layouts || {},
+            brands: response.data.brands || {},
+          });
+        }
+      } catch (err) {
+        console.error('加载模板失败:', err);
+      }
+    };
+    loadTemplates();
+  }, []);
+
+  // SSE 与长轮询控制器
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const modifyAbortRef = useRef<AbortController | null>(null);
+  const pptAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      modifyAbortRef.current?.abort();
+      pptAbortRef.current?.abort();
+    };
   }, []);
 
   const handleToggleTool = async (toolName: string) => {
@@ -130,6 +258,137 @@ const ReportPage: React.FC = () => {
     }
   };
 
+  const handleAddArxivIdDirect = () => {
+    const ids = normalizeIdInput(arxivIdInput);
+    if (ids.length === 0) {
+      message.warning('请输入有效的 arXiv ID 或链接（例如 1706.03762 或 2305.10601）');
+      return;
+    }
+    setSelectedPapers((prev) => {
+      const existing = new Set(prev.map((p) => p.arxiv_id));
+      const added = ids
+        .filter((id) => !existing.has(id))
+        .map((id) => ({ arxiv_id: id }));
+      const next = [...prev, ...added];
+      if (next.length >= 2 && researchMode === 'single_paper') {
+        setResearchMode('paper_compare');
+      }
+      return next;
+    });
+    if (!form.getFieldValue('topic')) {
+      form.setFieldsValue({
+        topic: ids.length >= 2 ? `多论文对比: ${ids.join(' vs ')}` : `arXiv:${ids[0]} 深度精读`,
+      });
+    }
+    setArxivIdInput('');
+    message.success(`已添加 ${ids.length} 篇 arXiv 论文至待读论文篮`);
+  };
+
+  const handleSearchArxiv = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? arxivQuery).trim();
+    if (!q) {
+      message.warning('请输入检索关键词或 arXiv ID');
+      return;
+    }
+    setArxivSearching(true);
+    try {
+      const res = await paperAPI.search(q, {
+        category: arxivCategory || undefined,
+        max_results: 10,
+        sort_by: arxivSortBy,
+      });
+      if (res.success && res.data?.papers) {
+        setArxivResults(res.data.papers);
+        if (res.data.papers.length === 0) {
+          message.info('未找到匹配论文，建议更换英文关键词');
+        }
+      } else {
+        message.error(res.error || 'arXiv 检索失败');
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.detail || 'arXiv 检索出错，请稍后重试');
+    } finally {
+      setArxivSearching(false);
+    }
+  };
+
+  const handleTogglePaperInCart = (paper: ArxivPaper) => {
+    setSelectedPapers((prev) => {
+      const exists = prev.some((p) => p.arxiv_id === paper.arxiv_id);
+      if (exists) {
+        return prev.filter((p) => p.arxiv_id !== paper.arxiv_id);
+      }
+      const next = [
+        ...prev,
+        {
+          arxiv_id: paper.arxiv_id,
+          title: paper.title,
+          published: paper.published,
+          primary_category: paper.primary_category,
+        },
+      ];
+      if (next.length >= 2 && researchMode === 'single_paper') {
+        setResearchMode('paper_compare');
+      }
+      if (!form.getFieldValue('topic')) {
+        form.setFieldsValue({
+          topic: next.length === 1 ? `${paper.title} 精读笔记` : `多论文对比: ${next.map((i) => i.arxiv_id).join(' vs ')}`,
+        });
+      }
+      return next;
+    });
+  };
+
+  const handlePreviewPaperStructure = async (arxivId: string) => {
+    setPreviewingPaperId(arxivId);
+    try {
+      const res = await paperAPI.fetch(arxivId);
+      if (res.success && res.data) {
+        const d = res.data;
+        const pct = ((d.stats?.compression_ratio || 0) * 100).toFixed(1);
+        Modal.info({
+          title: `arXiv:${arxivId} 双栏结构化解析预览`,
+          width: 680,
+          content: (
+            <div style={{ marginTop: 12 }}>
+              <Space wrap size={[6, 6]} style={{ marginBottom: 12 }}>
+                <Tag color="blue">{d.page_count} 页</Tag>
+                <Tag color={d.is_two_column ? 'purple' : 'default'}>
+                  {d.is_two_column ? '双栏坐标已重排' : '单栏版式'}
+                </Tag>
+                <Tag color="green">降噪压缩 {pct}%</Tag>
+                <Tag color="geekblue">剔除约 {d.references_count} 条参考文献</Tag>
+              </Space>
+              <div style={{ marginBottom: 8 }}>
+                <Text strong>识别章节：</Text>
+                <Text type="secondary">{d.section_names.join(' / ') || '全文'}</Text>
+              </div>
+              <pre
+                style={{
+                  maxHeight: 280,
+                  overflow: 'auto',
+                  background: '#f8fafc',
+                  padding: 12,
+                  borderRadius: 8,
+                  fontSize: 12,
+                  whiteSpace: 'pre-wrap',
+                }}
+              >
+                {d.preview}
+              </pre>
+            </div>
+          ),
+        });
+      } else {
+        message.error(res.error || '解析预览失败');
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.detail || '拉取论文 PDF 失败');
+    } finally {
+      setPreviewingPaperId(null);
+    }
+  };
+
   const handleStopGenerate = async () => {
     const tid = currentTaskId;
     abortControllerRef.current?.abort();
@@ -144,7 +403,7 @@ const ReportPage: React.FC = () => {
     setLoading(false);
     setTraceStatus('interrupted');
     setProgressStatus('');
-    message.info('已停止报告生成');
+    message.info('已停止任务');
   };
 
   const handleAskUserReply = async (toolCallId: string, answer: string) => {
@@ -163,118 +422,147 @@ const ReportPage: React.FC = () => {
     handleAskUserReply(toolCallId, '跳过，请自行判断');
   };
 
-  // 加载动态模板列表
-  useEffect(() => {
-    const loadTemplates = async () => {
-      try {
-        const response = await pptAPI.getTemplates();
-        if (response.success && response.data) {
-          setTemplates({
-            layouts: response.data.layouts || {},
-            brands: response.data.brands || {},
-          });
-        }
-      } catch (err) {
-        console.error('加载模板失败:', err);
+  const runCitationVerification = async (
+    content: string,
+    knownIds: string[],
+  ): Promise<CitationReport | null> => {
+    if (!content) return null;
+    setVerifyingCitations(true);
+    try {
+      const res = await paperAPI.verifyCitations(content, knownIds);
+      if (res.success && res.data) {
+        setCitationReport(res.data);
+        return res.data;
       }
-    };
-    loadTemplates();
-  }, []);
+    } catch (err) {
+      console.error('引用核验失败:', err);
+    } finally {
+      setVerifyingCitations(false);
+    }
+    return null;
+  };
+
+  const handleDownloadBibtex = () => {
+    if (!citationReport?.bibtex) {
+      message.warning('当前报告暂无可导出的 BibTeX 条目');
+      return;
+    }
+    const blob = new Blob([citationReport.bibtex], { type: 'application/x-bibtex;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `paperpilot_refs_${Date.now()}.bib`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    message.success('BibTeX (.bib) 已开始下载');
+  };
+
+  const handleCopyBibtex = async () => {
+    if (!citationReport?.bibtex) return;
+    const ok = await copyToClipboard(citationReport.bibtex);
+    if (ok) {
+      message.success('BibTeX 已复制到剪贴板');
+    } else {
+      message.error('复制失败');
+    }
+  };
 
   const handleGenerate = async (values: any) => {
-    const includeSearch = values.file_path ? includeSearchWithFile : true;
+    const filePaths = uploadedFiles.map((f) => f.path);
+    const arxivIds = selectedPapers.map((p) => p.arxiv_id);
+
+    if (researchMode === 'paper_compare' && filePaths.length + arxivIds.length < 2) {
+      message.warning('多篇对比模式建议至少选择 2 篇论文（可通过 arXiv 检索或上传 PDF），也可以直接让 Agent 自动检索对比');
+    }
 
     const requestData: any = {
       ...values,
       format: 'markdown',
-      include_search: includeSearch,
+      research_mode: researchMode,
+      file_paths: filePaths,
+      arxiv_ids: arxivIds,
+      include_search: filePaths.length > 0 || arxivIds.length > 0 ? includeSearchWithFile : true,
     };
     delete requestData.file;
     await executeGenerate(requestData);
   };
 
-  // SSE 与长轮询控制器（用于中断与卸载清理）
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const modifyAbortRef = useRef<AbortController | null>(null);
-  const pptAbortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    return () => {
-      abortControllerRef.current?.abort();
-      modifyAbortRef.current?.abort();
-      pptAbortRef.current?.abort();
-    };
-  }, []);
-
-  // 统一执行生成逻辑（通过 Agent Loop 接口）
   const executeGenerate = async (requestData: any) => {
-    // 启动新任务前先中止可能仍在进行的旧流
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
 
     setLoading(true);
     setReport(null);
+    setCitationReport(null);
     setTraceEvents([]);
     setTraceStatus('running');
     setCurrentTaskId('');
+
     const reportContentRef = { current: '' as string };
     const reportSavedRef = { current: false };
     const terminalHandledRef = { current: false };
-    const reportMode: ReportMode = requestData.file_path ? 'document' : 'ai';
 
-    const persistReport = (topic: string, content: string) => {
+    const activeResearchMode: ResearchMode = requestData.research_mode || 'single_paper';
+    const reportMode: ReportMode = activeResearchMode as ReportMode;
+    const arxivIds: string[] = requestData.arxiv_ids || [];
+    const filePaths: string[] = requestData.file_paths || [];
+
+    const persistReportWithVerification = async (topic: string, content: string) => {
       if (reportSavedRef.current || !content) return;
       reportSavedRef.current = true;
-      reportAPI
-        .save(topic, content, 'markdown', reportMode)
-        .then((res) => {
-          if (res.success) {
-            if (res.data?.report_id) {
-              setReport((prev) => (prev ? { ...prev, id: res.data?.report_id } : prev));
-            }
-            window.dispatchEvent(new CustomEvent('report-saved'));
-          } else {
-            reportSavedRef.current = false;
-            message.error('报告保存失败');
-          }
-        })
-        .catch((err: any) => {
-          reportSavedRef.current = false;
-          console.error('保存报告失败:', err);
-          message.error('报告保存失败');
+      const verified = await runCitationVerification(content, arxivIds);
+      try {
+        const res = await reportAPI.save(topic, content, 'markdown', reportMode, {
+          research_mode: activeResearchMode,
+          paper_ids: verified?.verified_ids?.length ? verified.verified_ids : arxivIds,
+          citation_report: verified || undefined,
+          bibtex: verified?.bibtex || '',
         });
+        if (res.success) {
+          if (res.data?.report_id) {
+            setReport((prev) => (prev ? { ...prev, id: res.data?.report_id } : prev));
+          }
+          window.dispatchEvent(new CustomEvent('report-saved'));
+        } else {
+          reportSavedRef.current = false;
+          message.error('报告保存失败');
+        }
+      } catch (err) {
+        reportSavedRef.current = false;
+        console.error('保存报告失败:', err);
+        message.error('报告保存失败');
+      }
     };
 
-    if (requestData.date_range && requestData.date_range.length === 2) {
-      requestData.date_range = {
-        start: requestData.date_range[0].format('YYYY-MM-DD'),
-        end: requestData.date_range[1].format('YYYY-MM-DD'),
-      };
-    }
-
-    // 构建 agent loop 目标描述
-    const workflowHint = '\n\n工作流程：先搜索信息，然后生成报告。对生成的报告质量不满意可以再次搜索并重新生成。满意后使用 write_file 写入文件，写入完成后直接返回报告内容作为最终结果，不要再调用其他工具。';
+    const reqText = requestData.additional_requirements
+      ? `\n额外要求：${requestData.additional_requirements}`
+      : '';
 
     let goal: string;
-    if (requestData.file_path) {
-      // 有文件：走后端文件报告流程，goal 仅用于日志
-      goal = `基于文件 ${requestData.file_path} 生成关于"${requestData.topic}"的报告。`;
+    if (filePaths.length > 0 || (arxivIds.length > 0 && activeResearchMode !== 'literature_review')) {
+      goal = `按 ${activeResearchMode} 模式分析论文并生成关于「${requestData.topic}」的结构化报告。${reqText}`;
+    } else if (activeResearchMode === 'single_paper') {
+      goal = `请使用 arxiv_search 和 fetch_arxiv_paper 工具检索并深度精读关于「${requestData.topic}」的目标论文，输出包含核心总结、痛点贡献、方法架构、实验与消融表、复现要点与局限性的结构化精读笔记，文中标注 [arXiv:ID] 与 [P页码]，最后调用 verify_citations 核验引用后直接返回完整 Markdown 正文。${reqText}`;
+    } else if (activeResearchMode === 'paper_compare') {
+      goal = `请使用 arxiv_search 与 fetch_arxiv_paper 检索「${requestData.topic}」涉及的 2-4 篇代表论文，输出标准 Markdown 横向对比矩阵（核心问题/方法/数据集与指标/工程开销/局限性）与选型建议，涉及指标提升计算请调用 run_code，最后调用 verify_citations 自检并返回完整正文。${reqText}`;
     } else {
-      // 无文件：走搜索流程
-      goal = `请搜索并生成关于"${requestData.topic}"的详细报告。${requestData.additional_requirements ? '额外要求：' + requestData.additional_requirements : ''}${workflowHint}`;
+      goal = `请使用 arxiv_search（必要时辅以 fetch_arxiv_paper 和 web_search）围绕「${requestData.topic}」撰写结构严谨的领域文献综述（含研究脉络、技术路线分类、代表论文横向对比表、开放挑战与参考文献），所有引用使用 [arXiv:ID] 标注，输出前调用 verify_citations 核验引用真实率。${reqText}`;
     }
 
     try {
-      // 启动 agent loop 任务
       const response = await agentLoopAPI.run({
         goal,
         tool_group: toolGroup,
         model: 'smart',
-        max_loops: 6,
-        // 文件报告流程专用字段
-        file_path: requestData.file_path || undefined,
+        max_loops: 8,
+        research_mode: activeResearchMode,
+        file_path: filePaths[0] || undefined,
+        file_paths: filePaths.length > 0 ? filePaths : undefined,
+        arxiv_ids: arxivIds.length > 0 ? arxivIds : undefined,
         include_search: requestData.include_search ?? undefined,
-        topic: requestData.file_path ? requestData.topic : undefined,
+        topic: requestData.topic,
         additional_requirements: requestData.additional_requirements || undefined,
       });
 
@@ -287,12 +575,10 @@ const ReportPage: React.FC = () => {
 
       const taskId = response.task_id;
       setCurrentTaskId(taskId);
-      setProgressStatus('任务已提交，正在处理...');
+      setProgressStatus('任务已提交，正在初始化 PaperPilot Agent...');
 
-      // 建立 SSE 连接
       const controller = agentLoopAPI.stream(
         taskId,
-        // onStep — 处理每个 agent loop 事件
         (event) => {
           setTraceEvents((prev) => [...prev, event]);
           if (event.type === 'ask_user' && event.tool_call_id) {
@@ -306,100 +592,53 @@ const ReportPage: React.FC = () => {
             return;
           }
           if (event.type === 'start') {
-            // 文件报告流水线：明确提示走"解析文档 → 生成报告"分支
-            if (event.stage === '文件报告') {
-              setProgressStatus('已识别文档，正在走「解析文档 → 生成报告」流程...');
-            } else {
-              setProgressStatus('任务已启动，正在分析需求...');
-            }
+            setProgressStatus(event.content || '论文解析流水线已启动...');
           } else if (event.type === 'think_chunk') {
-            // LLM 思考中 — 不频繁更新 UI，仅在首次时设置状态
-            setProgressStatus((prev) => prev?.includes('思考中') ? prev : 'AI 正在思考分析...');
+            setProgressStatus((prev) => (prev?.includes('思考') ? prev : 'PaperPilot 正在深度阅读与推理...'));
           } else if (event.type === 'tool_call') {
-            // 文件报告流水线：按 stage 展示阶段进度（不走 loop 轮次逻辑）
-            if (event.stage) {
-              if (event.tool === 'read_file') {
-                setProgressStatus(event.tool_output ? '文档解析完成，正在准备生成报告...' : '正在解析文档...');
-              } else if (event.tool === 'web_search') {
-                setProgressStatus(event.tool_output ? '补充信息搜索完成，正在生成报告...' : '正在搜索补充信息...');
-              } else if (event.tool === 'generate_report') {
-                if (event.tool_output) {
-                  setProgressStatus('报告已生成，正在保存...');
-                  reportContentRef.current = event.tool_output;
-                  setReport({
-                    topic: requestData.topic,
-                    content: event.tool_output,
-                    mode: reportMode,
-                    format: 'markdown',
-                    sections: [],
-                    created_at: new Date().toISOString(),
-                  });
-                  persistReport(requestData.topic, event.tool_output);
-                } else {
-                  setProgressStatus('正在生成报告...');
-                }
-              }
-              return;
-            }
-            if (event.tool === 'web_search') {
-              if (event.tool_output) {
-                // 搜索完成 → 展示进度
-                setProgressStatus('搜索完成，正在整理结果...');
-              } else {
-                // 搜索开始
-                setProgressStatus('正在搜索相关信息...');
-              }
+            if (event.tool === 'arxiv_search') {
+              setProgressStatus(event.tool_output ? 'arXiv 论文检索完成，正在筛选精读...' : '正在检索 arXiv 论文库...');
+            } else if (event.tool === 'fetch_arxiv_paper') {
+              setProgressStatus(event.tool_output ? event.tool_output : event.content || '正在拉取并解析双栏 PDF...');
+            } else if (event.tool === 'verify_citations') {
+              setProgressStatus(event.tool_output ? `引用溯源核验完成：${event.tool_output}` : '正在执行引用防幻觉核验...');
+            } else if (event.tool === 'read_file') {
+              setProgressStatus(event.tool_output ? event.tool_output : '正在执行双栏学术 PDF 解析...');
+            } else if (event.tool === 'web_search') {
+              setProgressStatus(event.tool_output ? '补充检索完成，正在整合证据...' : '正在搜索开源代码与补充资料...');
             } else if (event.tool === 'generate_report') {
               if (event.tool_output) {
-                // 报告生成完成 → 保存到历史
-                setProgressStatus('报告已生成，正在保存...');
-                const reportContent = event.tool_output;
-                reportContentRef.current = reportContent;
+                setProgressStatus('结构化报告已生成，正在核验引用并保存...');
+                reportContentRef.current = event.tool_output;
                 setReport({
                   topic: requestData.topic,
-                  content: reportContent,
+                  content: event.tool_output,
                   mode: reportMode,
                   format: 'markdown',
                   sections: [],
                   created_at: new Date().toISOString(),
                 });
-                persistReport(requestData.topic, reportContent);
+                persistReportWithVerification(requestData.topic, event.tool_output);
               } else {
-                // 报告生成开始
-                setProgressStatus('正在生成报告...');
+                setProgressStatus('正在撰写结构化精读/综述报告...');
               }
-            } else if (event.tool === 'write_file') {
-              if (event.tool_input?.content) {
-                setProgressStatus('报告内容已生成，正在保存...');
-                const reportContent = event.tool_input.content;
-                reportContentRef.current = reportContent;
-                setReport({
-                  topic: requestData.topic,
-                  content: reportContent,
-                  mode: 'ai' as ReportMode,
-                  format: 'markdown',
-                  sections: [],
-                  created_at: new Date().toISOString(),
-                });
-              } else {
-                setProgressStatus('正在写入文件...');
-              }
+            } else if (event.tool === 'write_file' && event.tool_input?.content) {
+              reportContentRef.current = event.tool_input.content;
+              setReport({
+                topic: requestData.topic,
+                content: event.tool_input.content,
+                mode: reportMode,
+                format: 'markdown',
+                sections: [],
+                created_at: new Date().toISOString(),
+              });
             }
           } else if (event.type === 'observe') {
-            // 工具执行完成 — 显示工具结果摘要
-            const toolName = event.tool || '';
-            if (toolName === 'web_search') {
-              setProgressStatus('搜索完成，正在整理结果...');
-            } else if (toolName === 'generate_report') {
-              setProgressStatus('报告已生成，等待最终整理...');
-            } else if (toolName === 'write_file') {
-              setProgressStatus('报告已保存，等待最终整理...');
-            } else if (toolName) {
-              setProgressStatus(`${toolName} 执行完成，继续处理...`);
+            if (event.tool) {
+              setProgressStatus(`${event.tool} 执行完成，继续推进...`);
             }
           } else if (event.type === 'done') {
             terminalHandledRef.current = true;
-            // 任务完成 — 优先用 ref（write_file/generate_report 已捕获），兜底用 result
             const content = reportContentRef.current || event.result || '';
             if (content) {
               setReport((prev) => ({
@@ -411,17 +650,17 @@ const ReportPage: React.FC = () => {
                 sections: [],
                 created_at: prev?.created_at || new Date().toISOString(),
               }));
-              persistReport(requestData.topic, content);
+              persistReportWithVerification(requestData.topic, content);
             }
             if (event.status === 'max_loops_reached') {
               setTraceStatus('completed');
-              message.warning('已达到处理轮次上限，返回当前结果');
+              message.warning('已达到推理轮次上限，返回当前结果');
             } else if (event.status === 'interrupted') {
               setTraceStatus('interrupted');
-              message.info('已停止报告生成');
+              message.info('已停止任务');
             } else if (content) {
               setTraceStatus('completed');
-              message.success('报告生成完成！');
+              message.success('论文精读/综述生成完成！');
             } else {
               setTraceStatus('completed');
             }
@@ -432,20 +671,18 @@ const ReportPage: React.FC = () => {
             setLoading(false);
             setTraceStatus('failed');
             setProgressStatus('');
-            message.error(event.content || '报告生成失败');
+            message.error(event.content || '任务执行失败');
           }
         },
-        // onDone
         () => {
           setLoading(false);
           setProgressStatus('');
           setTraceStatus((prev) => (prev === 'running' ? 'completed' : prev));
           if (!terminalHandledRef.current && reportContentRef.current) {
-            persistReport(requestData.topic, reportContentRef.current);
-            message.success('报告生成完成！');
+            persistReportWithVerification(requestData.topic, reportContentRef.current);
+            message.success('论文精读/综述生成完成！');
           }
         },
-        // onError
         (error: string) => {
           terminalHandledRef.current = true;
           setLoading(false);
@@ -460,7 +697,7 @@ const ReportPage: React.FC = () => {
       setLoading(false);
       setTraceStatus('failed');
       setProgressStatus('');
-      message.error(err.message || '启动任务失败');
+      message.error(err?.response?.data?.detail || err.message || '启动任务失败');
     }
   };
 
@@ -473,8 +710,7 @@ const ReportPage: React.FC = () => {
     const modifiedContentRef = { current: '' };
 
     try {
-      // 通过 Agent Loop 接口修改报告
-      const goal = `请调用 modify_report 工具根据以下要求修改报告，完成后返回完整修改后的 Markdown 正文：\n${values.modifications}\n\n原报告内容：\n${report.content}`;
+      const goal = `请调用 modify_report 工具根据以下要求修改这份学术报告，保留 [arXiv:ID] 与 [P页码] 溯源标注，完成后返回完整修改后的 Markdown 正文：\n${values.modifications}\n\n原报告内容：\n${report.content}`;
 
       const response = await agentLoopAPI.run({
         goal,
@@ -491,10 +727,10 @@ const ReportPage: React.FC = () => {
 
       const taskId = response.task_id;
       const currentReport = report;
+      const knownIds = selectedPapers.map((p) => p.arxiv_id);
 
       const controller = agentLoopAPI.stream(
         taskId,
-        // onStep
         (event) => {
           if (event.type === 'tool_call') {
             if (event.tool === 'modify_report' && event.tool_output) {
@@ -505,43 +741,48 @@ const ReportPage: React.FC = () => {
           } else if (event.type === 'done') {
             const updatedContent = modifiedContentRef.current || event.result || '';
             if (updatedContent) {
-              setReport({
-                ...currentReport,
-                content: updatedContent,
-                sections: [],
+              setReport({ ...currentReport, content: updatedContent, sections: [] });
+              runCitationVerification(updatedContent, knownIds).then((verified) => {
+                reportAPI
+                  .save(
+                    currentReport.topic,
+                    updatedContent,
+                    currentReport.format || 'markdown',
+                    currentReport.mode || researchMode,
+                    {
+                      research_mode: researchMode,
+                      paper_ids: verified?.verified_ids?.length ? verified.verified_ids : knownIds,
+                      citation_report: verified || undefined,
+                      bibtex: verified?.bibtex || '',
+                    },
+                  )
+                  .then((res) => {
+                    if (res.success) {
+                      window.dispatchEvent(new CustomEvent('report-saved'));
+                    }
+                  })
+                  .catch((err) => console.error('保存修改后的报告失败:', err));
               });
-              reportAPI
-                .save(currentReport.topic, updatedContent, currentReport.format || 'markdown', currentReport.mode || 'ai')
-                .then((res) => {
-                  if (res.success) {
-                    window.dispatchEvent(new CustomEvent('report-saved'));
-                  }
-                })
-                .catch((err) => console.error('保存修改后的报告失败:', err));
-              message.success('报告修改成功并已保存！');
+              message.success('修改成功并已重新核验保存！');
               setShowModify(false);
             } else {
-              message.warning('未获取到修改后的报告内容');
+              message.warning('未获取到修改后的内容');
             }
             setModifying(false);
           } else if (event.type === 'error') {
             setModifying(false);
-            message.error(event.content || '报告修改失败');
+            message.error(event.content || '修改失败');
           }
         },
-        // onDone
-        () => {
-          setModifying(false);
-        },
-        // onError
+        () => setModifying(false),
         (error: string) => {
           setModifying(false);
-          message.error(error || '报告修改失败');
+          message.error(error || '修改失败');
         },
       );
 
       modifyAbortRef.current = controller;
-      message.info('正在修改报告，请稍候...');
+      message.info('正在按意见修订报告，请稍候...');
     } catch (error) {
       message.error('修改报告时出错，请重试');
       console.error(error);
@@ -551,29 +792,23 @@ const ReportPage: React.FC = () => {
 
   const handleExport = async (format: ReportFormat) => {
     if (!report) return;
-
     try {
       const response = await reportAPI.export(report.content, format);
-
       if (response.success && response.data) {
-        // 创建下载链接（使用完整的后端URL）
         const downloadUrl = reportAPI.download(response.data.filename);
         const backendUrl = getBackendBase();
         const link = document.createElement('a');
-        link.href = downloadUrl.startsWith('http')
-          ? downloadUrl
-          : `${backendUrl}${downloadUrl}`;
+        link.href = downloadUrl.startsWith('http') ? downloadUrl : `${backendUrl}${downloadUrl}`;
         link.download = response.data.filename;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-
-        message.success(`报告已导出为${format.toUpperCase()}格式`);
+        message.success(`已导出为 ${format.toUpperCase()} 格式`);
       } else {
         message.error(response.error || '导出失败');
       }
     } catch (error) {
-      message.error('导出报告时出错，请重试');
+      message.error('导出时出错，请重试');
       console.error(error);
     }
   };
@@ -606,26 +841,20 @@ const ReportPage: React.FC = () => {
         controller.signal,
       );
 
-      if (controller.signal.aborted) {
-        return;
-      }
+      if (controller.signal.aborted) return;
 
       if (response.success && response.data) {
-        // 优先使用后端返回的 download_url，并兼容 Windows 反斜杠路径
         const backendUrl = getBackendBase();
         const rawPath = response.data.pptx_path || '';
         const filename = rawPath.split(/[/\\]/).pop() || rawPath;
         const downloadUrl = response.data.download_url || pptAPI.download(filename);
         const link = document.createElement('a');
-        link.href = downloadUrl.startsWith('http')
-          ? downloadUrl
-          : `${backendUrl}${downloadUrl}`;
-        link.download = filename || `presentation_${pptConfig.template}_${pptConfig.style}.pptx`;
+        link.href = downloadUrl.startsWith('http') ? downloadUrl : `${backendUrl}${downloadUrl}`;
+        link.download = filename || `paperpilot_${pptConfig.template}.pptx`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-
-        message.success('PPT 生成成功！');
+        message.success('组会 PPT 生成成功！');
         setShowPPTConfig(false);
       } else {
         message.error(response.error || 'PPT 生成失败');
@@ -644,9 +873,9 @@ const ReportPage: React.FC = () => {
     if (!report?.content) return;
     const ok = await copyToClipboard(report.content);
     if (ok) {
-      message.success('报告 Markdown 已复制到剪贴板');
+      message.success('Markdown 已复制到剪贴板');
     } else {
-      message.error('复制失败，请手动选中复制');
+      message.error('复制失败');
     }
   };
 
@@ -654,11 +883,18 @@ const ReportPage: React.FC = () => {
     setUploadingFile(true);
     try {
       const response = await documentAPI.upload(file);
-
       if (response.success && response.data) {
-        form.setFieldsValue({ file_path: response.data.file_path });
-        setUploadedFile({ name: file.name, path: response.data.file_path });
-        message.success('文件上传成功');
+        setUploadedFiles((prev) => {
+          const next = [...prev, { name: file.name, path: response.data!.file_path }];
+          if (next.length + selectedPapers.length >= 2 && researchMode === 'single_paper') {
+            setResearchMode('paper_compare');
+          }
+          return next;
+        });
+        if (!form.getFieldValue('topic')) {
+          form.setFieldsValue({ topic: `${file.name.replace(/\.[^.]+$/, '')} 精读笔记` });
+        }
+        message.success(`已上传 ${file.name}`);
       } else {
         message.error(response.error || '文件上传失败');
       }
@@ -668,162 +904,363 @@ const ReportPage: React.FC = () => {
     } finally {
       setUploadingFile(false);
     }
-
-    return false; // 阻止默认上传行为
+    return false;
   };
 
-  // 移除已上传文件：清空 file_path，回到无文件分支
-  const handleRemoveFile = () => {
-    form.setFieldsValue({ file_path: undefined });
-    setUploadedFile(null);
-    setIncludeSearchWithFile(false);
+  const handleRemoveUploadedFile = (path: string) => {
+    setUploadedFiles((prev) => prev.filter((item) => item.path !== path));
   };
+
+  const renderCitationBadge = () => {
+    if (verifyingCitations) {
+      return <Tag color="processing">核验引用中...</Tag>;
+    }
+    if (!citationReport) return null;
+    const pct = Math.round(citationReport.grounding_rate * 100);
+    if (citationReport.status === 'verified') {
+      return (
+        <Tooltip title="点击查看已核验论文与 BibTeX">
+          <Tag
+            icon={<CheckCircleOutlined />}
+            color="success"
+            style={{ cursor: 'pointer', margin: 0 }}
+            onClick={() => setCitationModalOpen(true)}
+          >
+            引用溯源 {pct}% ({citationReport.verified_count} 篇 / {citationReport.page_anchors_count} 页码)
+          </Tag>
+        </Tooltip>
+      );
+    }
+    if (citationReport.status === 'warning') {
+      return (
+        <Tooltip title="发现未在证据池中的疑似幻觉引用，点击查看详情">
+          <Tag
+            icon={<WarningOutlined />}
+            color="warning"
+            style={{ cursor: 'pointer', margin: 0 }}
+            onClick={() => setCitationModalOpen(true)}
+          >
+            溯源 {pct}% · {citationReport.unverified_count} 处待核验
+          </Tag>
+        </Tooltip>
+      );
+    }
+    return (
+      <Tooltip title="点击查看引用核验详情">
+        <Tag
+          icon={<SafetyCertificateOutlined />}
+          color="default"
+          style={{ cursor: 'pointer', margin: 0 }}
+          onClick={() => setCitationModalOpen(true)}
+        >
+          无 arXiv/页码标注
+        </Tag>
+      </Tooltip>
+    );
+  };
+
+  const hasPaperSources = selectedPapers.length > 0 || uploadedFiles.length > 0;
 
   return (
     <div style={{ padding: isMobile ? '4px 0' : '8px 0' }}>
-      <Paragraph type="secondary" style={{ marginBottom: isMobile ? 12 : 16 }}>
-        输入研究主题或上传本地文档，Agent 将自主完成检索、文档解析与深度报告撰写，并实时展示推理轨迹。
-      </Paragraph>
+      {/* 模式选择栏 */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          marginBottom: 14,
+          padding: '10px 14px',
+          background: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          borderRadius: 10,
+        }}
+      >
+        <Segmented
+          value={researchMode}
+          onChange={(val) => setResearchMode(val as ResearchMode)}
+          options={[
+            {
+              label: (
+                <Space size={4}>
+                  <BookOutlined />
+                  <span>单篇精读</span>
+                </Space>
+              ),
+              value: 'single_paper',
+            },
+            {
+              label: (
+                <Space size={4}>
+                  <ExperimentOutlined />
+                  <span>多篇对比</span>
+                </Space>
+              ),
+              value: 'paper_compare',
+            },
+            {
+              label: (
+                <Space size={4}>
+                  <SearchOutlined />
+                  <span>文献综述</span>
+                </Space>
+              ),
+              value: 'literature_review',
+            },
+          ]}
+        />
+        <Text type="secondary" style={{ fontSize: 12, flex: 1, minWidth: 220 }}>
+          {MODE_DESCRIPTIONS[researchMode]}
+        </Text>
+      </div>
 
       <Row gutter={isMobile ? 12 : 20}>
         <Col xs={24} md={10}>
           <Card
-            title="生成设置"
+            title="研究配置与论文篮"
             style={{ marginBottom: isMobile ? 12 : 0 }}
             extra={
-              <Button
-                type="text"
-                size="small"
-                icon={<SettingOutlined />}
-                onClick={() => {
-                  loadTools();
-                  setToolDrawerOpen(true);
-                }}
-              >
-                工具配置
-              </Button>
+              <Space size={4}>
+                <Button
+                  type="primary"
+                  ghost
+                  size="small"
+                  icon={<SearchOutlined />}
+                  onClick={() => setArxivDrawerOpen(true)}
+                >
+                  检索 arXiv
+                </Button>
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<SettingOutlined />}
+                  onClick={() => {
+                    loadTools();
+                    setToolDrawerOpen(true);
+                  }}
+                >
+                  工具
+                </Button>
+              </Space>
             }
           >
-            <Form
-              form={form}
-              layout="vertical"
-              onFinish={handleGenerate}
-            >
+            <Form form={form} layout="vertical" onFinish={handleGenerate}>
               <Form.Item
                 name="topic"
-                label="报告主题"
-                rules={[{ required: true, message: '请输入报告主题' }]}
+                label={
+                  researchMode === 'single_paper'
+                    ? '精读课题 / 论文标题'
+                    : researchMode === 'paper_compare'
+                      ? '对比研究主题'
+                      : '文献综述主题'
+                }
+                rules={[{ required: true, message: '请输入研究课题或论文标题' }]}
               >
-                <Input placeholder="例如：2026 多模态大模型发展趋势与行业应用分析" allowClear />
+                <Input
+                  placeholder={
+                    researchMode === 'single_paper'
+                      ? '例如：Attention Is All You Need 架构与实验精读'
+                      : researchMode === 'paper_compare'
+                        ? '例如：ReAct vs Tree of Thoughts Agent 推理框架对比'
+                        : '例如：LLM Agent Long-Term Memory and Tool Calling Survey'
+                  }
+                  allowClear
+                />
               </Form.Item>
 
+              {/* arXiv 论文快速添加与待读论文篮 */}
               <Form.Item
-                name="file"
-                label="上传参考文档（可选）"
+                label={
+                  <Space size={6}>
+                    <span>arXiv 论文篮（可选）</span>
+                    <Badge count={selectedPapers.length} color="#4f46e5" size="small" />
+                  </Space>
+                }
               >
+                <Space.Compact style={{ width: '100%' }}>
+                  <Input
+                    value={arxivIdInput}
+                    onChange={(e) => setArxivIdInput(e.target.value)}
+                    onPressEnter={(e) => {
+                      e.preventDefault();
+                      handleAddArxivIdDirect();
+                    }}
+                    placeholder="粘贴 arXiv ID 或链接，如 1706.03762, 2305.10601"
+                  />
+                  <Button icon={<PlusOutlined />} onClick={handleAddArxivIdDirect}>
+                    加入
+                  </Button>
+                </Space.Compact>
+
+                {selectedPapers.length > 0 && (
+                  <div
+                    style={{
+                      marginTop: 8,
+                      padding: 10,
+                      background: '#eef2ff',
+                      border: '1px solid #c7d2fe',
+                      borderRadius: 8,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: 6,
+                        fontSize: 12,
+                        color: '#4338ca',
+                      }}
+                    >
+                      <span>已选 {selectedPapers.length} 篇 arXiv 论文（自动启用双栏结构化解析）</span>
+                      <Button
+                        type="link"
+                        size="small"
+                        danger
+                        style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                        onClick={() => setSelectedPapers([])}
+                      >
+                        清空
+                      </Button>
+                    </div>
+                    <Space wrap size={[6, 6]}>
+                      {selectedPapers.map((p) => (
+                        <Tag
+                          key={p.arxiv_id}
+                          color="geekblue"
+                          closable
+                          onClose={() =>
+                            setSelectedPapers((prev) => prev.filter((item) => item.arxiv_id !== p.arxiv_id))
+                          }
+                          style={{ margin: 0, maxWidth: '100%' }}
+                        >
+                          <Tooltip title={p.title || `arXiv:${p.arxiv_id}`}>
+                            <span>
+                              arXiv:{p.arxiv_id}
+                              {p.title ? ` · ${p.title.slice(0, 22)}${p.title.length > 22 ? '…' : ''}` : ''}
+                            </span>
+                          </Tooltip>
+                        </Tag>
+                      ))}
+                    </Space>
+                  </div>
+                )}
+              </Form.Item>
+
+              {/* 本地多 PDF 上传 */}
+              <Form.Item name="file" label="上传本地论文 PDF / 文档（支持多篇）">
                 <Upload.Dragger
                   beforeUpload={handleUpload}
-                  maxCount={1}
                   accept=".pdf,.docx,.doc,.txt,.md"
                   showUploadList={false}
                   disabled={uploadingFile}
-                  style={{ padding: '10px 8px' }}
+                  style={{ padding: '8px 6px' }}
                 >
-                  <p style={{ margin: '0 0 6px', fontSize: 24, color: '#4f46e5' }}>
+                  <p style={{ margin: '0 0 4px', fontSize: 22, color: '#4f46e5' }}>
                     <InboxOutlined />
                   </p>
                   <p style={{ margin: 0, fontSize: 13, color: '#334155' }}>
-                    {uploadingFile ? '正在上传文档...' : '点击或拖拽文件到此处上传'}
+                    {uploadingFile ? '正在上传...' : '点击或拖拽上传论文 PDF（可连续添加多篇对比）'}
                   </p>
-                  <p style={{ margin: '4px 0 0', fontSize: 12, color: '#94a3b8' }}>
-                    支持 PDF / Word / TXT / Markdown，最大 50MB
+                  <p style={{ margin: '2px 0 0', fontSize: 12, color: '#94a3b8' }}>
+                    自动双栏重排 + 章节切分 + 剔除 References 噪音（最大 50MB）
                   </p>
                 </Upload.Dragger>
               </Form.Item>
 
-              {uploadedFile && (
+              {uploadedFiles.length > 0 && (
                 <div
                   style={{
                     marginTop: -8,
-                    marginBottom: 14,
-                    padding: '8px 12px',
+                    marginBottom: 12,
+                    padding: '8px 10px',
                     background: '#f0fdf4',
                     border: '1px solid #bbf7d0',
                     borderRadius: 8,
                     fontSize: 13,
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <FileTextOutlined style={{ color: '#16a34a' }} />
-                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {uploadedFile.name}
-                    </span>
-                    <Button
-                      type="link"
-                      danger
-                      size="small"
-                      onClick={handleRemoveFile}
-                      style={{ padding: 0, height: 'auto' }}
+                  {uploadedFiles.map((file) => (
+                    <div
+                      key={file.path}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        marginBottom: 4,
+                      }}
                     >
-                      移除
-                    </Button>
-                  </div>
-                  <div
-                    style={{
-                      marginTop: 8,
-                      paddingTop: 8,
-                      borderTop: '1px dashed #bbf7d0',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      fontSize: 12,
-                      color: '#475569',
-                    }}
-                  >
-                    <span>同时结合网络搜索补充最新资料</span>
-                    <Switch
-                      size="small"
-                      checked={includeSearchWithFile}
-                      onChange={setIncludeSearchWithFile}
-                    />
-                  </div>
+                      <FileTextOutlined style={{ color: '#16a34a' }} />
+                      <span
+                        style={{
+                          flex: 1,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {file.name}
+                      </span>
+                      <Button
+                        type="text"
+                        danger
+                        size="small"
+                        icon={<DeleteOutlined />}
+                        aria-label={`移除 ${file.name}`}
+                        onClick={() => handleRemoveUploadedFile(file.path)}
+                      />
+                    </div>
+                  ))}
                 </div>
               )}
 
-              {/* 隐藏字段：保存已上传文档的服务端路径，供提交时识别文件报告分支 */}
-              <Form.Item name="file_path" hidden>
-                <Input />
-              </Form.Item>
+              {hasPaperSources && (
+                <div
+                  style={{
+                    marginBottom: 14,
+                    padding: '8px 12px',
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 8,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    fontSize: 12,
+                    color: '#475569',
+                  }}
+                >
+                  <span>同时联网补充开源代码 / 社区评测资料</span>
+                  <Switch
+                    size="small"
+                    checked={includeSearchWithFile}
+                    onChange={setIncludeSearchWithFile}
+                  />
+                </div>
+              )}
 
-              <Form.Item
-                name="additional_requirements"
-                label="额外要求（可选）"
-              >
+              <Form.Item name="additional_requirements" label="额外分析要求（可选）">
                 <TextArea
-                  rows={3}
-                  placeholder="请输入对报告的额外要求，如：重点关注XX方面、补充对比表格、控制字数等"
+                  rows={2}
+                  placeholder="例如：重点拆解核心公式与显存复杂度、补充与 vLLM/SGLang 的对比表..."
                 />
               </Form.Item>
 
-              <Form.Item>
+              <Form.Item style={{ marginBottom: 0 }}>
                 <Space direction="vertical" style={{ width: '100%' }} size={8}>
-                  <Button
-                    type="primary"
-                    htmlType="submit"
-                    loading={loading}
-                    block
-                    size="large"
-                  >
-                    {loading ? '正在生成报告...' : '生成报告'}
+                  <Button type="primary" htmlType="submit" loading={loading} block size="large">
+                    {loading
+                      ? 'PaperPilot 正在深度分析...'
+                      : researchMode === 'single_paper'
+                        ? '开始单篇论文精读'
+                        : researchMode === 'paper_compare'
+                          ? '生成多论文横向对比'
+                          : '生成领域文献综述'}
                   </Button>
                   {loading && (
-                    <Button
-                      danger
-                      block
-                      icon={<StopOutlined />}
-                      onClick={handleStopGenerate}
-                    >
-                      停止生成
+                    <Button danger block icon={<StopOutlined />} onClick={handleStopGenerate}>
+                      停止任务
                     </Button>
                   )}
                 </Space>
@@ -835,13 +1272,14 @@ const ReportPage: React.FC = () => {
         <Col xs={24} md={14}>
           <Card
             title={
-              <Space size={8}>
-                <span>生成结果</span>
+              <Space wrap size={8}>
+                <span>研究成果</span>
                 {report?.content && (
                   <Tag color="geekblue" style={{ margin: 0, fontWeight: 400 }}>
                     约 {report.content.replace(/\s+/g, '').length} 字
                   </Tag>
                 )}
+                {renderCitationBadge()}
               </Space>
             }
             extra={
@@ -852,12 +1290,24 @@ const ReportPage: React.FC = () => {
                       icon={<CopyOutlined />}
                       onClick={handleCopyReport}
                       size={isMobile ? 'small' : 'middle'}
-                      aria-label="复制报告 Markdown"
+                      aria-label="复制 Markdown"
                     >
                       {isMobile ? '' : '复制'}
                     </Button>
                   </Tooltip>
-                  <Tooltip title="修改报告">
+                  {citationReport?.bibtex && (
+                    <Tooltip title="下载标准 BibTeX (.bib)">
+                      <Button
+                        icon={<BookOutlined />}
+                        onClick={handleDownloadBibtex}
+                        size={isMobile ? 'small' : 'middle'}
+                        aria-label="导出 BibTeX"
+                      >
+                        {isMobile ? '' : 'BibTeX'}
+                      </Button>
+                    </Tooltip>
+                  )}
+                  <Tooltip title="修订报告">
                     <Button
                       icon={<EditOutlined />}
                       onClick={() => {
@@ -865,9 +1315,9 @@ const ReportPage: React.FC = () => {
                         setShowModify(true);
                       }}
                       size={isMobile ? 'small' : 'middle'}
-                      aria-label="修改报告"
+                      aria-label="修订报告"
                     >
-                      {isMobile ? '' : '修改'}
+                      {isMobile ? '' : '修订'}
                     </Button>
                   </Tooltip>
                   <Dropdown
@@ -888,34 +1338,34 @@ const ReportPage: React.FC = () => {
                       {isMobile ? '' : '导出 ▾'}
                     </Button>
                   </Dropdown>
-                  <Tooltip title="生成 PPT">
+                  <Tooltip title="生成组会 PPT">
                     <Button
                       icon={<FilePptOutlined />}
                       onClick={() => setShowPPTConfig(true)}
                       size={isMobile ? 'small' : 'middle'}
-                      aria-label="生成 PPT"
+                      aria-label="生成组会 PPT"
                     >
-                      {isMobile ? '' : 'PPT'}
+                      {isMobile ? '' : '组会 PPT'}
                     </Button>
                   </Tooltip>
-                  <Tooltip title="基于此报告智能问答">
+                  <Tooltip title="进入论文深度追问">
                     <Button
                       type="primary"
                       icon={<QuestionCircleOutlined />}
                       onClick={handleGoToQA}
                       size={isMobile ? 'small' : 'middle'}
-                      aria-label="进入智能问答"
+                      aria-label="进入论文追问"
                     >
-                      {isMobile ? '' : '问答'}
+                      {isMobile ? '' : '追问'}
                     </Button>
                   </Tooltip>
                 </Space>
               )
             }
-            style={{ minHeight: isMobile ? 360 : 'calc(100vh - 180px)' }}
+            style={{ minHeight: isMobile ? 360 : 'calc(100vh - 220px)' }}
             styles={{
               body: {
-                maxHeight: isMobile ? undefined : 'calc(100vh - 250px)',
+                maxHeight: isMobile ? undefined : 'calc(100vh - 290px)',
                 overflowY: isMobile ? 'visible' : 'auto',
               },
             }}
@@ -926,40 +1376,235 @@ const ReportPage: React.FC = () => {
                   events={traceEvents}
                   status={traceStatus}
                   totalLoops={Math.max(...traceEvents.map((e) => e.loop || 0), 0)}
-                  maxLoops={6}
+                  maxLoops={8}
                   totalTokens={traceEvents.reduce((acc, e) => acc + (e.tokens || 0), 0)}
                   onInterrupt={handleStopGenerate}
                 />
               </div>
             )}
 
+            {citationReport?.status === 'warning' && citationReport.warnings.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 14 }}
+                message="引用防幻觉核验告警"
+                description={citationReport.warnings.join('；')}
+                action={
+                  <Button size="small" onClick={() => setCitationModalOpen(true)}>
+                    核验详情
+                  </Button>
+                }
+              />
+            )}
+
             {loading ? (
               <div style={{ textAlign: 'center', padding: '32px 0' }}>
                 <Spin size="large" />
                 <Paragraph style={{ marginTop: 16, fontSize: 15, color: '#475569' }}>
-                  {progressStatus || '正在生成报告，请稍候...'}
+                  {progressStatus || 'PaperPilot 正在执行学术解析与撰写...'}
                 </Paragraph>
                 <Paragraph style={{ marginTop: 6, fontSize: 13, color: '#94a3b8' }}>
-                  可在上方实时查看 Agent 思考与工具调用轨迹，或随时点击「停止生成」
+                  可在上方实时查看 arXiv 检索、双栏 PDF 降噪与引用核验轨迹
                 </Paragraph>
               </div>
             ) : report ? (
-              <div>
-                <MarkdownRenderer content={report.content} />
-              </div>
+              <MarkdownRenderer content={report.content} />
             ) : (
-              <div style={{ textAlign: 'center', padding: '48px 0', color: '#999' }}>
-                <FileTextOutlined style={{ fontSize: 64, marginBottom: 16 }} />
-                <Paragraph>请在左侧设置生成参数，然后点击"生成报告"按钮</Paragraph>
+              <div style={{ textAlign: 'center', padding: '48px 0', color: '#94a3b8' }}>
+                <BookOutlined style={{ fontSize: 56, marginBottom: 14, color: '#cbd5e1' }} />
+                <Paragraph style={{ color: '#64748b' }}>
+                  在左侧粘贴 arXiv ID、检索加入论文篮或上传 PDF，点击按钮即可开始学术精读与综述
+                </Paragraph>
               </div>
             )}
           </Card>
         </Col>
       </Row>
 
+      {/* arXiv 在线检索与加购抽屉 */}
+      <Drawer
+        title="检索 arXiv 学术论文库"
+        placement="right"
+        width={isMobile ? '96vw' : 620}
+        open={arxivDrawerOpen}
+        onClose={() => setArxivDrawerOpen(false)}
+        extra={
+          <Tag color="geekblue">已选 {selectedPapers.length} 篇</Tag>
+        }
+      >
+        <Space direction="vertical" style={{ width: '100%' }} size={12}>
+          <Input.Search
+            value={arxivQuery}
+            onChange={(e) => setArxivQuery(e.target.value)}
+            onSearch={(val) => handleSearchArxiv(val)}
+            placeholder="输入英文关键词（如 LLM Agent Memory）或 arXiv ID"
+            enterButton="检索"
+            loading={arxivSearching}
+            allowClear
+          />
+          <Space wrap style={{ width: '100%' }}>
+            <Select
+              style={{ width: 190 }}
+              value={arxivCategory}
+              onChange={setArxivCategory}
+              options={ARXIV_CATEGORIES}
+            />
+            <Select
+              style={{ width: 150 }}
+              value={arxivSortBy}
+              onChange={(val) => setArxivSortBy(val)}
+              options={[
+                { value: 'relevance', label: '按相关性排序' },
+                { value: 'submittedDate', label: '按最新提交' },
+              ]}
+            />
+          </Space>
+
+          {arxivResults.length === 0 && !arxivSearching ? (
+            <Empty description="输入关键词检索 arXiv 论文，点击即可加入待读论文篮" />
+          ) : (
+            <List
+              loading={arxivSearching}
+              dataSource={arxivResults}
+              renderItem={(paper) => {
+                const inCart = selectedPapers.some((p) => p.arxiv_id === paper.arxiv_id);
+                return (
+                  <List.Item
+                    style={{
+                      display: 'block',
+                      padding: 12,
+                      marginBottom: 10,
+                      borderRadius: 10,
+                      border: inCart ? '1px solid #4f46e5' : '1px solid #e2e8f0',
+                      background: inCart ? '#eef2ff' : '#ffffff',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
+                      <div style={{ flex: 1 }}>
+                        <Space size={6} wrap style={{ marginBottom: 4 }}>
+                          <Tag color="geekblue" style={{ margin: 0 }}>arXiv:{paper.arxiv_id}</Tag>
+                          {paper.primary_category && <Tag style={{ margin: 0 }}>{paper.primary_category}</Tag>}
+                          <Text type="secondary" style={{ fontSize: 12 }}>{paper.published}</Text>
+                        </Space>
+                        <div style={{ fontWeight: 600, fontSize: 14, color: '#0f172a', marginBottom: 4 }}>
+                          <a href={paper.abs_url} target="_blank" rel="noreferrer" style={{ color: '#0f172a' }}>
+                            {paper.title}
+                          </a>
+                        </div>
+                        <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 6 }}>
+                          {paper.authors.slice(0, 4).join(', ')}
+                          {paper.authors.length > 4 ? ' et al.' : ''}
+                        </Text>
+                        <Paragraph
+                          ellipsis={{ rows: 2, expandable: true, symbol: '展开' }}
+                          style={{ fontSize: 12, color: '#475569', marginBottom: 8 }}
+                        >
+                          {paper.summary}
+                        </Paragraph>
+                      </div>
+                    </div>
+                    <Space size={8}>
+                      <Button
+                        size="small"
+                        type={inCart ? 'default' : 'primary'}
+                        onClick={() => handleTogglePaperInCart(paper)}
+                      >
+                        {inCart ? '移出论文篮' : '+ 加入论文篮'}
+                      </Button>
+                      <Button
+                        size="small"
+                        loading={previewingPaperId === paper.arxiv_id}
+                        onClick={() => handlePreviewPaperStructure(paper.arxiv_id)}
+                      >
+                        双栏解析预览
+                      </Button>
+                    </Space>
+                  </List.Item>
+                );
+              }}
+            />
+          )}
+        </Space>
+      </Drawer>
+
+      {/* 引用溯源核验与 BibTeX 弹窗 */}
+      <Modal
+        title="引用溯源防幻觉核验报告（Citation Grounding）"
+        open={citationModalOpen}
+        onCancel={() => setCitationModalOpen(false)}
+        width={720}
+        footer={[
+          <Button key="copy" icon={<CopyOutlined />} onClick={handleCopyBibtex} disabled={!citationReport?.bibtex}>
+            复制 BibTeX
+          </Button>,
+          <Button key="dl" type="primary" icon={<DownloadOutlined />} onClick={handleDownloadBibtex} disabled={!citationReport?.bibtex}>
+            下载 .bib 文件
+          </Button>,
+        ]}
+      >
+        {citationReport && (
+          <Space direction="vertical" style={{ width: '100%' }} size={12}>
+            <Space wrap>
+              <Tag color={citationReport.status === 'verified' ? 'success' : citationReport.status === 'warning' ? 'warning' : 'default'}>
+                溯源真实率：{Math.round(citationReport.grounding_rate * 100)}%
+              </Tag>
+              <Tag color="blue">已核验 arXiv 引用：{citationReport.verified_count}</Tag>
+              <Tag color="purple">页码定位锚点 [P]：{citationReport.page_anchors_count}</Tag>
+              {citationReport.unverified_count > 0 && (
+                <Tag color="error">疑似未核验：{citationReport.unverified_count}</Tag>
+              )}
+            </Space>
+
+            {citationReport.warnings.length > 0 && (
+              <Alert type="warning" showIcon message={citationReport.warnings.join('；')} />
+            )}
+
+            {citationReport.verified_papers.length > 0 && (
+              <div>
+                <Text strong>已核验论文证据池：</Text>
+                <List
+                  size="small"
+                  style={{ marginTop: 6 }}
+                  dataSource={citationReport.verified_papers}
+                  renderItem={(item) => (
+                    <List.Item>
+                      <a href={item.abs_url} target="_blank" rel="noreferrer">
+                        [arXiv:{item.arxiv_id}] {item.title}
+                      </a>
+                      <Text type="secondary" style={{ fontSize: 12 }}>{item.published}</Text>
+                    </List.Item>
+                  )}
+                />
+              </div>
+            )}
+
+            {citationReport.bibtex && (
+              <div>
+                <Text strong>标准 BibTeX（可直接导入 Zotero / Overleaf）：</Text>
+                <pre
+                  style={{
+                    marginTop: 6,
+                    maxHeight: 240,
+                    overflow: 'auto',
+                    background: '#0f172a',
+                    color: '#e2e8f0',
+                    padding: 12,
+                    borderRadius: 8,
+                    fontSize: 12,
+                  }}
+                >
+                  {citationReport.bibtex}
+                </pre>
+              </div>
+            )}
+          </Space>
+        )}
+      </Modal>
+
       {/* 修改报告弹窗 */}
       <Modal
-        title="修改报告"
+        title="修订报告"
         open={showModify}
         onCancel={() => setShowModify(false)}
         footer={null}
@@ -979,7 +1624,7 @@ const ReportPage: React.FC = () => {
                     onChange={(e) => setEditContent(e.target.value)}
                     rows={20}
                     style={{ fontFamily: 'monospace', fontSize: 13 }}
-                    placeholder="在此直接编辑报告内容..."
+                    placeholder="在此直接编辑 Markdown 正文..."
                   />
                   <div style={{ marginTop: 12, textAlign: 'right' }}>
                     <Button onClick={() => setShowModify(false)} style={{ marginRight: 8 }}>
@@ -988,25 +1633,34 @@ const ReportPage: React.FC = () => {
                     <Button
                       type="primary"
                       onClick={async () => {
-                        if (report) {
-                          setReport({ ...report, content: editContent });
-                          setShowModify(false);
-                          try {
-                            const res = await reportAPI.save(
-                              report.topic,
-                              editContent,
-                              report.format || 'markdown',
-                              report.mode || 'ai',
-                            );
-                            if (res.success) {
-                              window.dispatchEvent(new CustomEvent('report-saved'));
-                              message.success('报告已更新并保存');
-                            } else {
-                              message.warning('报告已更新，但保存到历史失败');
-                            }
-                          } catch {
-                            message.warning('报告已更新，但保存到历史失败');
+                        if (!report) return;
+                        setReport({ ...report, content: editContent });
+                        setShowModify(false);
+                        const verified = await runCitationVerification(
+                          editContent,
+                          selectedPapers.map((p) => p.arxiv_id),
+                        );
+                        try {
+                          const res = await reportAPI.save(
+                            report.topic,
+                            editContent,
+                            report.format || 'markdown',
+                            report.mode || researchMode,
+                            {
+                              research_mode: researchMode,
+                              paper_ids: selectedPapers.map((p) => p.arxiv_id),
+                              citation_report: verified || undefined,
+                              bibtex: verified?.bibtex || '',
+                            },
+                          );
+                          if (res.success) {
+                            window.dispatchEvent(new CustomEvent('report-saved'));
+                            message.success('已保存修改并刷新引用核验');
+                          } else {
+                            message.warning('内容已更新，但保存到归档失败');
                           }
+                        } catch {
+                          message.warning('内容已更新，但保存到归档失败');
                         }
                       }}
                     >
@@ -1018,26 +1672,22 @@ const ReportPage: React.FC = () => {
             },
             {
               key: 'ai',
-              label: 'AI 修改',
+              label: 'AI 定向修订',
               children: (
                 <Form layout="vertical" onFinish={handleModify}>
                   <Form.Item
                     name="modifications"
-                    label="修改意见"
-                    rules={[{ required: true, message: '请输入修改意见' }]}
+                    label="修订意见"
+                    rules={[{ required: true, message: '请输入修订意见' }]}
                   >
                     <TextArea
                       rows={4}
-                      placeholder="请描述您希望如何修改报告，例如：&#10;- 补充XX方面的内容&#10;- 调整XX部分的结构&#10;- 增加XX数据支持"
+                      placeholder="例如：补充消融实验指标对比表、精简背景介绍、加强工程复现与显存占用分析..."
                     />
                   </Form.Item>
                   <Form.Item>
-                    <Button
-                      type="primary"
-                      htmlType="submit"
-                      loading={modifying}
-                    >
-                      提交修改
+                    <Button type="primary" htmlType="submit" loading={modifying}>
+                      提交修订
                     </Button>
                   </Form.Item>
                 </Form>
@@ -1047,43 +1697,54 @@ const ReportPage: React.FC = () => {
         />
       </Modal>
 
-      {/* PPT 配置模态框 */}
+      {/* 组会 PPT 配置弹窗 */}
       <Modal
-        title="PPT 配置"
+        title="一键生成组会 / 汇报 PPT"
         open={showPPTConfig}
         onCancel={() => setShowPPTConfig(false)}
         footer={[
           <Button key="cancel" onClick={() => setShowPPTConfig(false)}>
             取消
           </Button>,
-          <Button
-            key="generate"
-            type="primary"
-            loading={pptLoading}
-            onClick={handleGeneratePPT}
-          >
+          <Button key="generate" type="primary" loading={pptLoading} onClick={handleGeneratePPT}>
             生成 PPT
           </Button>,
         ]}
         width={600}
       >
         <Form layout="vertical">
-          <Form.Item label="模板">
+          <Form.Item label="学术 / 汇报模板">
             <Tabs
               size="small"
               items={[
                 {
-                  key: 'layouts',
-                  label: <span><LayoutOutlined /> 布局模板</span>,
+                  key: 'academic',
+                  label: <span><LayoutOutlined /> 学术与标准模板</span>,
                   children: (
                     <Select
                       style={{ width: '100%' }}
                       value={pptConfig.template}
                       onChange={(value) => setPptConfig({ ...pptConfig, template: value })}
-                      placeholder="选择布局模板"
                       optionLabelProp="label"
                     >
-                      <Select.Option value="default" label="默认（自由设计）">默认（自由设计）</Select.Option>
+                      {(templateItems.length > 0
+                        ? templateItems
+                        : [
+                            { id: 'group_meeting', name: '组会论文精读', description: '动机 → 方法 → 实验与消融 → 启发讨论' },
+                            { id: 'survey_talk', name: '文献综述汇报', description: '脉络 → 技术分类 → 对比表 → 开放挑战' },
+                            { id: 'proposal_defense', name: '开题与答辩汇报', description: '背景 → 技术路线 → 实验规划 → 预期成果' },
+                          ]
+                      ).map((tpl) => {
+                        const val = tpl.id || tpl.name;
+                        return (
+                          <Select.Option key={val} value={val} label={tpl.name}>
+                            <div>
+                              <div style={{ fontWeight: 500 }}>{tpl.name}</div>
+                              <div style={{ fontSize: 12, color: '#64748b' }}>{tpl.description}</div>
+                            </div>
+                          </Select.Option>
+                        );
+                      })}
                       {Object.entries(templates.layouts).map(([key, val]) => (
                         <Select.Option key={key} value={key} label={key}>
                           <div>
@@ -1095,52 +1756,39 @@ const ReportPage: React.FC = () => {
                     </Select>
                   ),
                 },
-                {
-                  key: 'brands',
-                  label: <span><ThunderboltOutlined /> 品牌模板</span>,
-                  children: (
-                    <Select
-                      style={{ width: '100%' }}
-                      value={pptConfig.template}
-                      onChange={(value) => setPptConfig({ ...pptConfig, template: value })}
-                      placeholder="选择品牌模板"
-                      optionLabelProp="label"
-                    >
-                      {Object.entries(templates.brands).map(([key, val]) => (
-                        <Select.Option key={key} value={key} label={key}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            {val.primary_color && (
-                              <span style={{
-                                display: 'inline-block', width: 12, height: 12,
-                                borderRadius: '50%', background: val.primary_color,
-                              }} />
-                            )}
-                            <div>
-                              <div style={{ fontWeight: 500 }}>{key}</div>
-                              <div style={{ fontSize: 12, color: '#999' }}>{val.summary || ''}</div>
-                            </div>
-                          </div>
-                        </Select.Option>
-                      ))}
-                    </Select>
-                  ),
-                },
+                ...(Object.keys(templates.brands).length > 0
+                  ? [
+                      {
+                        key: 'brands',
+                        label: <span><ThunderboltOutlined /> 品牌模板</span>,
+                        children: (
+                          <Select
+                            style={{ width: '100%' }}
+                            value={pptConfig.template}
+                            onChange={(value) => setPptConfig({ ...pptConfig, template: value })}
+                          >
+                            {Object.entries(templates.brands).map(([key, val]) => (
+                              <Select.Option key={key} value={key}>
+                                {key} {val.summary ? `- ${val.summary}` : ''}
+                              </Select.Option>
+                            ))}
+                          </Select>
+                        ),
+                      },
+                    ]
+                  : []),
               ]}
             />
           </Form.Item>
 
-          <Form.Item label="画布格式">
+          <Form.Item label="画布比例">
             <Select
               value={pptConfig.canvasFormat}
               onChange={(value: CanvasFormat) => setPptConfig({ ...pptConfig, canvasFormat: value })}
             >
-              <Select.Option value="ppt169">16:9 宽屏</Select.Option>
+              <Select.Option value="ppt169">16:9 宽屏（组会推荐）</Select.Option>
               <Select.Option value="ppt43">4:3 标准</Select.Option>
-              <Select.Option value="xiaohongshu">小红书 (3:4)</Select.Option>
-              <Select.Option value="wechat">微信文章头图</Select.Option>
-              <Select.Option value="moments">朋友圈 (1:1)</Select.Option>
-              <Select.Option value="story">竖屏 (9:16)</Select.Option>
-              <Select.Option value="a4">A4 打印</Select.Option>
+              <Select.Option value="a4">A4 打印版</Select.Option>
             </Select>
           </Form.Item>
 
@@ -1149,76 +1797,14 @@ const ReportPage: React.FC = () => {
               value={pptConfig.colorScheme}
               onChange={(value) => setPptConfig({ ...pptConfig, colorScheme: value })}
             >
-              <Select.Option value="blue">蓝色系</Select.Option>
-              <Select.Option value="green">绿色系</Select.Option>
-              <Select.Option value="red">红色系</Select.Option>
-              <Select.Option value="custom">自定义</Select.Option>
+              <Select.Option value="blue">学术深蓝</Select.Option>
+              <Select.Option value="green">清雅墨绿</Select.Option>
+              <Select.Option value="red">答辩砖红</Select.Option>
             </Select>
           </Form.Item>
-
-          {pptConfig.colorScheme === 'custom' && (
-            <Row gutter={16}>
-              <Col span={8}>
-                <Form.Item label="主色调">
-                  <Input
-                    type="color"
-                    value={pptConfig.customColors?.primary || '#00529B'}
-                    onChange={(e) =>
-                      setPptConfig({
-                        ...pptConfig,
-                        customColors: {
-                          ...pptConfig.customColors,
-                          primary: e.target.value,
-                          secondary: pptConfig.customColors?.secondary || '#0078D7',
-                          accent: pptConfig.customColors?.accent || '#FF9800',
-                        },
-                      })
-                    }
-                  />
-                </Form.Item>
-              </Col>
-              <Col span={8}>
-                <Form.Item label="副色调">
-                  <Input
-                    type="color"
-                    value={pptConfig.customColors?.secondary || '#0078D7'}
-                    onChange={(e) =>
-                      setPptConfig({
-                        ...pptConfig,
-                        customColors: {
-                          ...pptConfig.customColors,
-                          primary: pptConfig.customColors?.primary || '#00529B',
-                          secondary: e.target.value,
-                          accent: pptConfig.customColors?.accent || '#FF9800',
-                        },
-                      })
-                    }
-                  />
-                </Form.Item>
-              </Col>
-              <Col span={8}>
-                <Form.Item label="强调色">
-                  <Input
-                    type="color"
-                    value={pptConfig.customColors?.accent || '#FF9800'}
-                    onChange={(e) =>
-                      setPptConfig({
-                        ...pptConfig,
-                        customColors: {
-                          ...pptConfig.customColors,
-                          primary: pptConfig.customColors?.primary || '#00529B',
-                          secondary: pptConfig.customColors?.secondary || '#0078D7',
-                          accent: e.target.value,
-                        },
-                      })
-                    }
-                  />
-                </Form.Item>
-              </Col>
-            </Row>
-          )}
         </Form>
       </Modal>
+
       <Drawer
         title="Agent 工具配置"
         placement="right"
