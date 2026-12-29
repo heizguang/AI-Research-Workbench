@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 from .base import Agent, Task
 from prompts import report as report_prompts
@@ -21,12 +21,24 @@ class ReportAgent(Agent):
         super().__init__("report_agent", llm)
 
     async def execute(self, task: Task) -> Dict[str, Any]:
-        """执行报告生成任务"""
+        """执行报告生成任务（支持 PaperPilot 学术三模式与通用报告模式）"""
         mode = task.input.get("mode", "auto")
+        research_mode = (task.input.get("research_mode") or "").strip().lower()
         topic = task.input.get("topic", "")
         content = task.input.get("content", "")
         format = task.input.get("format", "markdown")
         additional_requirements = (task.input.get("additional_requirements") or "").strip()
+        known_arxiv_ids = task.input.get("arxiv_ids") or []
+
+        if research_mode in ("single_paper", "paper_compare", "literature_review"):
+            return await self._generate_academic_report(
+                research_mode=research_mode,
+                content=content,
+                topic=topic,
+                format=format,
+                additional_requirements=additional_requirements,
+                known_arxiv_ids=known_arxiv_ids,
+            )
 
         if mode == "document":
             return await self._generate_from_document(content, topic, format, additional_requirements)
@@ -36,6 +48,41 @@ class ReportAgent(Agent):
         else:
             # 无内容 → 纯 AI 生成
             return await self._generate_from_ai(topic, format, additional_requirements)
+
+    async def _generate_academic_report(
+        self,
+        research_mode: str,
+        content: str,
+        topic: str,
+        format: str = "markdown",
+        additional_requirements: str = "",
+        known_arxiv_ids: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """按 PaperPilot 学术垂直模式生成精读/对比/综述，并附带引用溯源核验结果与 BibTeX"""
+        if research_mode == "single_paper":
+            base_prompt = report_prompts.generate_single_paper_reading(content, topic, format)
+        elif research_mode == "paper_compare":
+            base_prompt = report_prompts.generate_paper_comparison(content, topic, format)
+        else:
+            base_prompt = report_prompts.generate_literature_review(content, topic, format)
+
+        prompt = self._append_requirements(base_prompt, additional_requirements)
+        report = await self.think(prompt)
+        report = self._extract_and_format_references(report)
+
+        from tools.citation_verifier import verify_report_citations
+        citation_report = verify_report_citations(report, known_arxiv_ids=known_arxiv_ids)
+
+        return {
+            "topic": topic,
+            "mode": research_mode,
+            "research_mode": research_mode,
+            "format": format,
+            "content": report,
+            "sections": self._extract_sections(report),
+            "citation_report": citation_report,
+            "bibtex": citation_report.get("bibtex", ""),
+        }
 
     @staticmethod
     def _append_requirements(prompt: str, additional_requirements: str) -> str:

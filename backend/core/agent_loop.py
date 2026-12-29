@@ -154,14 +154,20 @@ class AgentLoopEngine:
         max_loops: int = None,
         model: str = "smart",
         tool_group: str = "full",
-        context_strategy: str = "sliding_window"
+        context_strategy: str = "sliding_window",
+        research_mode: Optional[str] = None,
+        arxiv_ids: Optional[List[str]] = None,
     ):
         """后台执行 Agent Loop，将事件发布到可回放通道供 SSE 消费"""
         self._cleanup_expired_channels()
         task_id = task_id or str(uuid.uuid4())[:8]
         channel = _TaskStreamChannel()
         self._task_channels[task_id] = channel
-        self._task_configs[task_id] = {"model": model, "tool_group": tool_group}
+        self._task_configs[task_id] = {
+            "model": model,
+            "tool_group": tool_group,
+            "research_mode": research_mode,
+        }
 
         async def _runner():
             try:
@@ -169,7 +175,9 @@ class AgentLoopEngine:
                     async for event in self.run(
                         goal=goal, task_id=task_id, max_loops=max_loops,
                         model=model, tool_group=tool_group,
-                        context_strategy=context_strategy
+                        context_strategy=context_strategy,
+                        research_mode=research_mode,
+                        arxiv_ids=arxiv_ids,
                     ):
                         channel.publish(("step", event))
             except Exception as e:
@@ -185,16 +193,23 @@ class AgentLoopEngine:
         self,
         task_id: str,
         topic: str,
-        file_path: str,
+        file_path: Optional[str] = None,
         include_search: bool = False,
         format: str = "markdown",
-        additional_requirements: str = ""
+        additional_requirements: str = "",
+        file_paths: Optional[List[str]] = None,
+        arxiv_ids: Optional[List[str]] = None,
+        research_mode: Optional[str] = None,
     ):
-        """后台执行文件报告流程，将事件发布到可回放通道供 SSE 消费"""
+        """后台执行论文/文档确定性流水线，将事件发布到可回放通道供 SSE 消费"""
         self._cleanup_expired_channels()
         channel = _TaskStreamChannel()
         self._task_channels[task_id] = channel
-        self._task_configs[task_id] = {"model": "file_report", "tool_group": "full"}
+        self._task_configs[task_id] = {
+            "model": "file_report",
+            "tool_group": "full",
+            "research_mode": research_mode,
+        }
 
         async def _runner():
             try:
@@ -202,7 +217,10 @@ class AgentLoopEngine:
                     async for event in self.run_file_report(
                         task_id=task_id, topic=topic, file_path=file_path,
                         include_search=include_search, format=format,
-                        additional_requirements=additional_requirements
+                        additional_requirements=additional_requirements,
+                        file_paths=file_paths,
+                        arxiv_ids=arxiv_ids,
+                        research_mode=research_mode,
                     ):
                         channel.publish(("step", event))
             except Exception as e:
@@ -218,54 +236,125 @@ class AgentLoopEngine:
         self,
         task_id: str,
         topic: str,
-        file_path: str,
+        file_path: Optional[str] = None,
         include_search: bool = False,
         format: str = "markdown",
-        additional_requirements: str = ""
+        additional_requirements: str = "",
+        file_paths: Optional[List[str]] = None,
+        arxiv_ids: Optional[List[str]] = None,
+        research_mode: Optional[str] = None,
     ) -> AsyncIterator[LoopEvent]:
-        """文件报告流程：DocumentAgent → SearchAgent(可选) → ReportAgent"""
+        """论文/文档流水线：多文档/arXiv双栏结构化解析 → SearchAgent(可选) → ReportAgent → Citation Grounding"""
         start_time = time.time()
         self._interrupt_flags[task_id] = asyncio.Event()
         final_status = "completed"
         started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         pipeline_steps: List[Dict] = []
 
-        logger.info(f"[FileReport] ========== 文件报告任务开始 ==========")
-        logger.info(f"[FileReport] task_id: {task_id}")
-        logger.info(f"[FileReport] 主题: {topic}")
-        logger.info(f"[FileReport] 文件: {file_path}")
-        logger.info(f"[FileReport] 补充搜索: {include_search}")
-        logger.info(f"[FileReport] ==============================")
+        all_files: List[str] = []
+        if file_path:
+            all_files.append(file_path)
+        for fp in file_paths or []:
+            if fp and fp not in all_files:
+                all_files.append(fp)
+        all_arxiv_ids: List[str] = [aid.strip() for aid in (arxiv_ids or []) if aid and aid.strip()]
 
-        # 推送开始事件（流水线模式：用 stage 标记，不进入 loop 轮次）
-        yield LoopEvent(loop=0, type="start", stage="文件报告", content="文件报告任务已启动")
+        total_sources = len(all_files) + len(all_arxiv_ids)
+        effective_mode = (research_mode or "").strip().lower()
+        if not effective_mode:
+            if total_sources >= 2:
+                effective_mode = "paper_compare"
+            elif all_arxiv_ids or any(f.lower().endswith(".pdf") for f in all_files):
+                effective_mode = "single_paper"
+
+        logger.info(f"[FileReport] ========== 论文/文档流水线任务开始 ==========")
+        logger.info(f"[FileReport] task_id={task_id} | mode={effective_mode or 'document'} | files={len(all_files)} | arxiv={len(all_arxiv_ids)}")
+
+        yield LoopEvent(loop=0, type="start", stage="论文解析流水线", content="论文/文档解析任务已启动")
 
         try:
             if self._interrupt_flags[task_id].is_set():
                 final_status = "interrupted"
-                yield LoopEvent(loop=0, stage="文件报告", type="done", result="任务已被用户中断", status="interrupted", duration=0.0)
+                yield LoopEvent(loop=0, stage="论文解析流水线", type="done", result="任务已被用户中断", status="interrupted", duration=0.0)
                 return
-
-            # ── Step 1: 读取文件 ──
-            logger.info(f"[FileReport] Step 1: 读取文件 {file_path}")
-            yield LoopEvent(loop=0, stage="解析文档", type="tool_call", tool="read_file",
-                            tool_input={"path": file_path},
-                            content="正在读取文件...")
 
             from agents import DocumentAgent
+            from services.paper_service import paper_service, normalize_arxiv_id, strip_arxiv_version
             doc_agent = DocumentAgent()
-            file_content = await doc_agent._read_document(file_path, "")
+            source_blocks: List[str] = []
+            resolved_arxiv_ids: List[str] = []
 
+            # ── Step 1a: 拉取并双栏结构化解析 arXiv 论文 ──
+            per_paper_budget = 16000 if total_sources >= 2 else 28000
+            for raw_aid in all_arxiv_ids:
+                if self._interrupt_flags[task_id].is_set():
+                    final_status = "interrupted"
+                    yield LoopEvent(loop=0, stage="拉取论文", type="done", result="任务已被用户中断", status="interrupted", duration=round(time.time() - start_time, 1))
+                    return
+                clean_id = strip_arxiv_version(normalize_arxiv_id(raw_aid))
+                resolved_arxiv_ids.append(clean_id)
+                yield LoopEvent(
+                    loop=0, stage="拉取论文", type="tool_call", tool="fetch_arxiv_paper",
+                    tool_input={"arxiv_id": clean_id},
+                    content=f"正在拉取并结构化解析 arXiv:{clean_id}...",
+                )
+                pdf_path, meta = await paper_service.download_arxiv_pdf(clean_id)
+                parsed = await doc_agent.parse_academic_pdf(str(pdf_path), strip_references=True)
+                stats = parsed.get("stats") or {}
+                text = (parsed.get("structured_text") or "")[:per_paper_budget]
+                authors = ", ".join((meta.get("authors") or [])[:5])
+                block = (
+                    f"=== 论文 [arXiv:{clean_id}] {meta.get('title', clean_id)} ===\n"
+                    f"作者: {authors or '未知'} | 日期: {meta.get('published', '未知')} | 链接: {meta.get('abs_url', '')}\n"
+                    f"版式: {'双栏已重排' if parsed.get('is_two_column') else '单栏'} | 页数: {parsed.get('page_count', 0)} | 降噪率: {stats.get('compression_ratio', 0)*100:.1f}%\n\n"
+                    f"{text}"
+                )
+                source_blocks.append(block)
+                pipeline_steps.append({"role": "tool", "content": f"fetch_arxiv_paper({clean_id}): {len(text)} chars, comp={stats.get('compression_ratio', 0):.2%}"})
+                yield LoopEvent(
+                    loop=0, stage="拉取论文", type="tool_call", tool="fetch_arxiv_paper",
+                    tool_output=f"arXiv:{clean_id} 解析完成（{parsed.get('page_count', 0)} 页，降噪 {stats.get('compression_ratio', 0)*100:.1f}%）",
+                    content=f"arXiv:{clean_id} 解析完成",
+                )
+
+            # ── Step 1b: 解析本地上传文件（PDF 自动启用双栏学术解析）──
+            for fp in all_files:
+                if self._interrupt_flags[task_id].is_set():
+                    final_status = "interrupted"
+                    yield LoopEvent(loop=0, stage="解析文档", type="done", result="任务已被用户中断", status="interrupted", duration=round(time.time() - start_time, 1))
+                    return
+                fname = os.path.basename(fp)
+                yield LoopEvent(
+                    loop=0, stage="解析文档", type="tool_call", tool="read_file",
+                    tool_input={"path": fp},
+                    content=f"正在解析文档 {fname}...",
+                )
+                if fp.lower().endswith(".pdf"):
+                    parsed = await doc_agent.parse_academic_pdf(fp, strip_references=True)
+                    stats = parsed.get("stats") or {}
+                    text = (parsed.get("structured_text") or "")[:per_paper_budget]
+                    summary_msg = (
+                        f"解析完成：{len(text)} 字符（{parsed.get('page_count', 0)} 页，"
+                        f"{'双栏重排，' if parsed.get('is_two_column') else ''}降噪 {stats.get('compression_ratio', 0)*100:.1f}%）"
+                    )
+                else:
+                    text = (await doc_agent._read_document(fp, ""))[:per_paper_budget]
+                    summary_msg = f"读取完成，{len(text)} 字符"
+
+                if text and text.strip():
+                    source_blocks.append(f"=== 上传文档: {fname} ===\n\n{text}")
+                pipeline_steps.append({"role": "tool", "content": f"read_file({fname}): {len(text)} chars"})
+                yield LoopEvent(
+                    loop=0, stage="解析文档", type="tool_call", tool="read_file",
+                    tool_output=summary_msg,
+                    content=f"{fname} 解析完成",
+                )
+
+            file_content = "\n\n---\n\n".join(source_blocks)
             if not file_content or not file_content.strip():
                 final_status = "failed"
-                yield LoopEvent(loop=0, stage="解析文档", type="error", content="文件内容为空或无法解析")
+                yield LoopEvent(loop=0, stage="解析文档", type="error", content="论文/文档内容为空或无法解析")
                 return
-
-            pipeline_steps.append({"role": "tool", "content": f"read_file: {len(file_content)} chars"})
-            logger.info(f"[FileReport] 文件读取完成 | 内容长度: {len(file_content)} 字符")
-            yield LoopEvent(loop=0, stage="解析文档", type="tool_call", tool="read_file",
-                            tool_output=f"读取完成，{len(file_content)} 字符",
-                            content="文件读取完成")
 
             if self._interrupt_flags[task_id].is_set():
                 final_status = "interrupted"
@@ -277,20 +366,18 @@ class AgentLoopEngine:
             if include_search:
                 logger.info(f"[FileReport] Step 2: 搜索补充信息")
                 yield LoopEvent(loop=0, stage="搜索补充", type="tool_call", tool="web_search",
-                                content="正在提炼文档检索词...")
+                                content="正在提炼学术补充检索词...")
 
-                # 关键：基于文档内容提炼检索词，而不是直接用用户输入的主题
                 doc_excerpt = file_content[:3000]
                 search_query = topic
                 try:
                     extracted = await self.llm.generate_text_fast(
                         prompt=(
-                            f"以下是一份文档的内容摘录：\n\n{doc_excerpt}\n\n"
-                            f"请基于文档的核心主题，生成 1 条最适合的中文网络搜索关键词，"
-                            f"用于补充与该文档主题相关的最新资料。"
-                            f"只输出关键词本身，不要解释、不要标点或引号，长度不超过 30 字。"
+                            f"以下是一份学术论文/文档的内容摘录：\n\n{doc_excerpt}\n\n"
+                            f"请基于核心研究主题，生成 1 条最适合检索最新相关工作、开源代码或评测基准的检索词。"
+                            f"只输出关键词本身，不要解释、不要标点或引号，长度不超过 40 字。"
                         ),
-                        system_prompt="你是搜索关键词提取助手，擅长从文档中提炼核心检索词。"
+                        system_prompt="你是学术检索词提取助手，擅长从论文中提炼核心检索词。"
                     )
                     extracted = (extracted or "").strip().strip('"\'' + '“”‘’').splitlines()[0].strip()
                     if extracted:
@@ -298,45 +385,41 @@ class AgentLoopEngine:
                 except Exception as e:
                     logger.warning(f"[FileReport] 检索词提取失败，回退到用户主题: {e}")
 
-                logger.info(f"[FileReport] 文档检索词: {search_query}（原始主题: {topic}）")
                 yield LoopEvent(loop=0, stage="搜索补充", type="tool_call", tool="web_search",
                                 tool_input={"query": search_query},
-                                content=f"正在搜索补充信息：{search_query}")
+                                content=f"正在检索补充资料：{search_query}")
 
                 from agents import SearchAgent, Task as AgentTask, TaskType
                 search_agent = SearchAgent()
                 search_result = await search_agent.execute(AgentTask(
                     id=str(uuid.uuid4())[:8],
                     type=TaskType.SEARCH,
-                    input={"query": search_query, "max_results": 10}
+                    input={"query": search_query, "max_results": 8}
                 ))
                 search_context = search_result.get("summary", "")
-                logger.info(f"[FileReport] 搜索完成 | 摘要长度: {len(search_context)} 字符")
                 yield LoopEvent(loop=0, stage="搜索补充", type="tool_call", tool="web_search",
                                 tool_output=search_context,
-                                content="搜索完成")
-            else:
-                logger.info(f"[FileReport] Step 2: 跳过搜索（用户选择仅基于文件）")
+                                content="补充检索完成")
 
             if self._interrupt_flags[task_id].is_set():
                 final_status = "interrupted"
                 yield LoopEvent(loop=0, stage="生成报告", type="done", result="任务已被用户中断", status="interrupted", duration=round(time.time() - start_time, 1))
                 return
 
-            # ── Step 3: 生成报告 ──
-            logger.info(f"[FileReport] Step 3: 生成报告")
+            # ── Step 3: 生成学术精读/对比/综述报告 ──
             yield LoopEvent(loop=0, stage="生成报告", type="tool_call", tool="generate_report",
-                            content="正在生成报告...")
+                            content=f"正在按 {effective_mode or 'document'} 模式生成结构化报告...")
 
-            # 合并文件内容和搜索结果
             combined_content = file_content
             if search_context:
-                combined_content += f"\n\n---\n\n以下是搜索补充信息：\n\n{search_context}"
+                combined_content += f"\n\n---\n\n以下是外部补充检索资料：\n\n{search_context}"
 
             from agents import ReportAgent, Task as AgentTask, TaskType
             report_agent = ReportAgent()
             report_input = {
                 "mode": "document",
+                "research_mode": effective_mode or None,
+                "arxiv_ids": resolved_arxiv_ids,
                 "content": combined_content,
                 "topic": topic,
                 "format": format,
@@ -351,12 +434,27 @@ class AgentLoopEngine:
             ))
 
             report_content = result.get("content", "")
-            logger.info(f"[FileReport] 报告生成完成 | 内容长度: {len(report_content)} 字符")
+            citation_report = result.get("citation_report")
             yield LoopEvent(loop=0, stage="生成报告", type="tool_call", tool="generate_report",
                             tool_output=report_content,
                             content="报告生成完成")
 
-            # ── 完成 ──
+            # ── Step 4: 引用溯源核验（Citation Grounding）──
+            if citation_report:
+                rate_pct = f"{citation_report.get('grounding_rate', 0) * 100:.1f}%"
+                yield LoopEvent(
+                    loop=0,
+                    stage="引用核验",
+                    type="tool_call",
+                    tool="verify_citations",
+                    tool_output=(
+                        f"引用溯源率: {rate_pct} | 已核验 {citation_report.get('verified_count', 0)} 篇"
+                        f" | 页码锚点 {citation_report.get('page_anchors_count', 0)} 处"
+                        f" | 疑似未核验 {citation_report.get('unverified_count', 0)} 处"
+                    ),
+                    content=f"引用溯源核验完成（{rate_pct}）",
+                )
+
             duration = round(time.time() - start_time, 1)
             logger.info(f"[FileReport] ========== 任务完成 | 耗时: {duration}s ==========")
             yield LoopEvent(loop=0, stage="生成报告", type="done", result=report_content,
@@ -365,12 +463,12 @@ class AgentLoopEngine:
         except Exception as e:
             final_status = "failed"
             logger.error(f"[FileReport] 任务异常: {e}", exc_info=True)
-            yield LoopEvent(type="error", content=f"文件报告生成失败: {str(e)}")
+            yield LoopEvent(type="error", content=f"论文/文档报告生成失败: {str(e)}")
         finally:
             self._interrupt_flags.pop(task_id, None)
             self._save_trace(
                 task_id,
-                f"文件报告: {topic}",
+                f"论文流水线({effective_mode or 'document'}): {topic}",
                 {"started_at": started_at, "messages": pipeline_steps, "token_budget": {"used": 0}},
                 final_status,
             )
@@ -410,7 +508,9 @@ class AgentLoopEngine:
         max_loops: int = None,
         model: str = "smart",
         tool_group: str = "full",
-        context_strategy: str = "sliding_window"
+        context_strategy: str = "sliding_window",
+        research_mode: Optional[str] = None,
+        arxiv_ids: Optional[List[str]] = None,
     ) -> AsyncIterator[LoopEvent]:
         """执行 Agent Loop（内部实现）"""
         task_id = task_id or str(uuid.uuid4())[:8]
@@ -433,8 +533,13 @@ class AgentLoopEngine:
             max_tokens=MAX_TOKENS
         )
         tools = self.tool_registry.get_group_tools(tool_group)
-        system_prompt = context._build_system_prompt(tools)
-        context.init(system_prompt, goal)
+        system_prompt = context._build_system_prompt(tools, research_mode=research_mode)
+        effective_goal = goal
+        if arxiv_ids:
+            clean_list = ", ".join(str(x).strip() for x in arxiv_ids if str(x).strip())
+            if clean_list and clean_list not in effective_goal:
+                effective_goal = f"{effective_goal}\n\n指定关联 arXiv 论文列表: {clean_list}"
+        context.init(system_prompt, effective_goal)
 
         # 预加载：如果 goal 中包含上传文件路径（兼容 Windows 反斜杠与 Unix 正斜杠），自动读取文件内容并注入上下文
         file_path_match = re.search(r'((?:\.[\\/])?data[\\/]uploads[\\/][^\s,，。！？\n]+)', goal)

@@ -16,6 +16,14 @@ class ReportMode(str, Enum):
     SEARCH = "search"    # 兼容旧值，等同 auto
 
 
+class ResearchMode(str, Enum):
+    """PaperPilot 学术研究垂直模式"""
+    SINGLE_PAPER = "single_paper"          # 单篇论文深度精读
+    PAPER_COMPARE = "paper_compare"        # 多论文横向对比矩阵
+    LITERATURE_REVIEW = "literature_review"  # 领域文献综述
+    GENERAL = "general"                    # 兼容通用研究模式
+
+
 class ReportFormat(str, Enum):
     """报告格式"""
     MARKDOWN = "markdown"
@@ -224,9 +232,28 @@ class AgentLoopRunRequest(BaseModel):
     model: str = Field(default="smart", description="模型: smart / fast")
     context_strategy: str = Field(default="sliding_window", description="上下文策略")
     file_path: Optional[str] = Field(None, description="上传文件路径，有值时走文件报告流程")
+    file_paths: Optional[List[str]] = Field(default=None, description="多份上传文件路径（支持多篇 PDF 横向对比）")
+    arxiv_ids: Optional[List[str]] = Field(default=None, description="待精读或对比的 arXiv 论文 ID 列表")
+    research_mode: Optional[str] = Field(
+        default=None,
+        description="学术研究模式: single_paper / paper_compare / literature_review / general",
+    )
     include_search: Optional[bool] = Field(None, description="文件报告时是否补充搜索")
     topic: Optional[str] = Field(None, description="报告主题，文件报告流程使用")
     additional_requirements: Optional[str] = Field(None, description="额外写作或分析要求")
+
+
+class PaperFetchRequest(BaseModel):
+    """拉取并结构化解析 arXiv 论文请求"""
+    arxiv_id: str = Field(..., min_length=4, max_length=200, description="arXiv ID 或 abs/pdf 链接")
+    sections: Optional[List[str]] = Field(default=None, description="可选章节过滤列表")
+    strip_references: bool = Field(default=True, description="是否剔除 References 噪音")
+
+
+class VerifyCitationsRequest(BaseModel):
+    """引用溯源核验请求"""
+    report_text: str = Field(..., min_length=1, description="待核验报告或综述正文")
+    known_arxiv_ids: Optional[List[str]] = Field(default=None, description="已知论文 arXiv ID 证据池")
 
 
 class AgentLoopRunResponse(BaseModel):
