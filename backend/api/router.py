@@ -8,7 +8,7 @@ from collections import deque
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, BackgroundTasks, Body, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 import os
 from pathlib import Path
 import uuid
@@ -24,7 +24,10 @@ from models.schemas import (
     APIResponse, ReportResponse, SearchResponse, PPTResponse,
     HistoryResponse, FileUploadResponse, ReportMode, ReportFormat
 )
-from models.schemas import AgentLoopRunRequest, AgentLoopRunResponse, AskUserReply, AgentLoopTrace, ToolInfo
+from models.schemas import (
+    AgentLoopRunRequest, AgentLoopRunResponse, AskUserReply, AgentLoopTrace, ToolInfo,
+    PaperFetchRequest, VerifyCitationsRequest,
+)
 from core.auth import (
     UserCreate, UserLogin, UserResponse, TokenResponse,
     register_user, login_user, get_current_user,
@@ -1481,17 +1484,19 @@ class SaveReportRequest(BaseModel):
     content: str
     format: str = "markdown"
     mode: str = "ai"
+    metadata: Optional[Dict[str, Any]] = None
 
 
 @router.post("/reports/save", response_model=APIResponse)
 async def save_report(request: SaveReportRequest):
-    """保存报告到本地存储"""
+    """保存报告到本地存储（支持附带学术研究模式、arXiv 列表、引用核验与 BibTeX 元数据）"""
     try:
         report_id = await report_storage.save_report(
             topic=request.topic,
             content=request.content,
             format=request.format,
-            mode=request.mode
+            mode=request.mode,
+            metadata=request.metadata,
         )
         return APIResponse(
             success=True,
@@ -1843,36 +1848,68 @@ async def _multi_search(search_queries: List[str], num_results: int = 3) -> List
 
 @router.post("/agent-loop/run", response_model=AgentLoopRunResponse)
 async def agent_loop_run(request: AgentLoopRunRequest, background_tasks: BackgroundTasks):
+    from services.paper_service import normalize_arxiv_id, strip_arxiv_version
+
     engine = _get_agent_loop_engine()
     task_id = str(uuid.uuid4())[:8]
 
+    # 校验并归一化上传文件路径列表（防止路径穿越）
+    allowed_uploads = [Path("./data/uploads"), _PROJECT_ROOT / "data" / "uploads"]
+    resolved_files: List[str] = []
+    raw_files: List[str] = []
     if request.file_path:
-        # 路径安全校验：仅允许读取上传目录内的文件
-        allowed_uploads = [Path("./data/uploads"), _PROJECT_ROOT / "data" / "uploads"]
-        resolved_upload = resolve_within_any(request.file_path, allowed_uploads, deny_sensitive=True)
-        if resolved_upload is None:
+        raw_files.append(request.file_path)
+    for fp in request.file_paths or []:
+        if fp and fp not in raw_files:
+            raw_files.append(fp)
+    for fp in raw_files:
+        resolved = resolve_within_any(fp, allowed_uploads, deny_sensitive=True)
+        if resolved is None:
             raise HTTPException(status_code=400, detail="仅允许访问上传目录内的文件")
-        # 有文件：走文件报告流程（DocumentAgent → SearchAgent → ReportAgent）
-        topic = request.topic or "文档报告"
+        resolved_files.append(str(resolved))
+
+    # 严格校验 arXiv ID 列表（防止 SSRF 与非法注入）
+    clean_arxiv_ids: List[str] = []
+    for raw_aid in request.arxiv_ids or []:
+        if not raw_aid or not raw_aid.strip():
+            continue
+        try:
+            clean_id = strip_arxiv_version(normalize_arxiv_id(raw_aid))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        if clean_id not in clean_arxiv_ids:
+            clean_arxiv_ids.append(clean_id)
+
+    use_paper_pipeline = bool(resolved_files) or (
+        bool(clean_arxiv_ids) and request.research_mode != "literature_review"
+    )
+
+    if use_paper_pipeline:
+        topic = request.topic or request.goal[:80] or "论文精读报告"
         task_id = await engine.run_file_report_in_background(
             task_id=task_id,
             topic=topic,
-            file_path=str(resolved_upload),
+            file_path=resolved_files[0] if resolved_files else None,
+            file_paths=resolved_files,
+            arxiv_ids=clean_arxiv_ids,
+            research_mode=request.research_mode,
             include_search=request.include_search or False,
             format="markdown",
             additional_requirements=request.additional_requirements or "",
         )
         tasks[task_id] = {
             "id": task_id, "type": "file_report", "status": "running",
-            "goal": f"文件报告: {topic}", "created_at": datetime.now().isoformat(),
+            "goal": f"论文分析({request.research_mode or 'document'}): {topic}",
+            "created_at": datetime.now().isoformat(),
             "stream_url": f"/api/agent-loop/{task_id}/stream"
         }
     else:
-        # 无文件：走原 Agent Loop
         task_id = await engine.run_in_background(
             goal=request.goal, task_id=task_id, max_loops=request.max_loops,
             model=request.model, tool_group=request.tool_group,
-            context_strategy=request.context_strategy
+            context_strategy=request.context_strategy,
+            research_mode=request.research_mode,
+            arxiv_ids=clean_arxiv_ids or None,
         )
         tasks[task_id] = {
             "id": task_id, "type": "agent_loop", "status": "running",
@@ -1995,3 +2032,91 @@ async def agent_loop_toggle_tool(tool_name: str):
     new_state = not tool.enabled
     engine.tool_registry.toggle(tool_name, new_state)
     return APIResponse(success=True, data={"tool": tool_name, "enabled": new_state})
+
+
+# ==================== PaperPilot 学术论文垂类接口 ====================
+
+@router.get("/papers/search", response_model=APIResponse)
+async def search_papers(
+    query: str,
+    category: Optional[str] = None,
+    max_results: int = 8,
+    sort_by: str = "relevance",
+):
+    """检索 arXiv 论文库，供前端学术搜索与加入待读论文篮使用"""
+    from services.paper_service import paper_service
+
+    if not query or not query.strip():
+        raise HTTPException(status_code=400, detail="检索关键词或 arXiv ID 不能为空")
+    try:
+        papers = await paper_service.search_arxiv(
+            query=query.strip(),
+            category=category,
+            max_results=max(1, min(max_results, 20)),
+            sort_by=sort_by,
+        )
+        return APIResponse(
+            success=True,
+            data={"papers": papers, "total": len(papers), "query": query.strip()},
+            message=f"找到 {len(papers)} 篇相关论文",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.error(f"[Papers] arXiv 检索失败: {exc}")
+        raise HTTPException(status_code=502, detail=f"arXiv 检索服务暂不可用: {exc}")
+
+
+@router.post("/papers/fetch", response_model=APIResponse)
+async def fetch_paper(request: PaperFetchRequest):
+    """拉取指定 arXiv 论文 PDF 并执行双栏学术结构化解析与降噪统计"""
+    from agents.document import DocumentAgent
+    from services.paper_service import normalize_arxiv_id, paper_service, strip_arxiv_version
+
+    try:
+        clean_id = strip_arxiv_version(normalize_arxiv_id(request.arxiv_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    try:
+        pdf_path, metadata = await paper_service.download_arxiv_pdf(clean_id)
+        doc_agent = DocumentAgent()
+        parsed = await doc_agent.parse_academic_pdf(
+            str(pdf_path),
+            strip_references=request.strip_references,
+            target_sections=request.sections,
+        )
+        return APIResponse(
+            success=True,
+            data={
+                "paper": metadata,
+                "page_count": parsed.get("page_count", 0),
+                "is_two_column": parsed.get("is_two_column", False),
+                "section_names": parsed.get("section_names", []),
+                "references_count": parsed.get("references_count", 0),
+                "stats": parsed.get("stats", {}),
+                "preview": (parsed.get("structured_text") or "")[:2000],
+            },
+            message=f"arXiv:{clean_id} 拉取与结构化解析成功",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.error(f"[Papers] 拉取论文 {clean_id} 失败: {exc}")
+        raise HTTPException(status_code=502, detail=f"拉取或解析论文失败: {exc}")
+
+
+@router.post("/papers/verify-citations", response_model=APIResponse)
+async def verify_citations_endpoint(request: VerifyCitationsRequest):
+    """对论文精读/对比/综述正文执行引用溯源防幻觉核验并返回 BibTeX"""
+    from tools.citation_verifier import verify_report_citations
+
+    result = verify_report_citations(
+        report_text=request.report_text,
+        known_arxiv_ids=request.known_arxiv_ids,
+    )
+    return APIResponse(
+        success=True,
+        data=result,
+        message="引用溯源核验完成",
+    )

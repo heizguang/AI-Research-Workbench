@@ -91,13 +91,20 @@ class ReportStorage:
             try:
                 with open(file_path, 'r', encoding='utf-8') as f:
                     data = json.load(f)
-                    # 只返回摘要信息，不返回完整内容
+                    # 只返回摘要信息与学术元数据，不返回完整正文
                     content_text = data.get("content", "") or ""
+                    meta = data.get("metadata") or {}
+                    citation_rep = meta.get("citation_report") or {}
                     reports.append({
                         "id": data.get("id"),
                         "topic": data.get("topic"),
                         "format": data.get("format"),
                         "mode": data.get("mode"),
+                        "research_mode": meta.get("research_mode") or data.get("mode"),
+                        "paper_ids": meta.get("paper_ids") or [],
+                        "grounding_rate": citation_rep.get("grounding_rate"),
+                        "citation_status": citation_rep.get("status"),
+                        "has_bibtex": bool(meta.get("bibtex") or citation_rep.get("bibtex")),
                         "created_at": data.get("created_at"),
                         "content_preview": content_text[:300] + ("..." if len(content_text) > 300 else ""),
                     })

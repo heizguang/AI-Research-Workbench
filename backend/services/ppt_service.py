@@ -150,7 +150,7 @@ class PPTService:
         textbox3 = slide.shapes.add_textbox(Inches(1.5), Inches(5.5), Inches(10), Inches(0.5))
         tf3 = textbox3.text_frame
         p3 = tf3.paragraphs[0]
-        p3.text = "多智能体报告生成系统 · AI Generated"
+        p3.text = "PaperPilot · 学术论文精读与综述工作台"
         p3.font.size = Pt(14)
         p3.font.color.rgb = config["gray_text"]
         p3.font.name = "Microsoft YaHei"
@@ -284,7 +284,7 @@ class PPTService:
         textbox3 = slide.shapes.add_textbox(Inches(1), Inches(6.2), Inches(11.333), Inches(0.5))
         tf3 = textbox3.text_frame
         p3 = tf3.paragraphs[0]
-        p3.text = "多智能体报告生成系统 · AI Generated"
+        p3.text = "PaperPilot · 学术论文精读与综述工作台"
         p3.font.size = Pt(12)
         p3.font.color.rgb = RGBColor(150, 170, 190)
         p3.font.name = "Microsoft YaHei"
@@ -303,36 +303,62 @@ class PPTService:
         return shape
 
     async def get_ppt_template(self, template_name: str) -> Dict[str, Any]:
-        """获取PPT模板信息"""
+        """获取PPT模板信息（优先内置 PaperPilot 学术组会/综述/答辩模板）"""
         templates = {
+            "group_meeting": {
+                "id": "group_meeting",
+                "name": "组会论文精读",
+                "description": "面向科研组会：研究动机 → 核心方法 → 实验与消融 → 启发与讨论",
+                "style": "professional",
+            },
+            "survey_talk": {
+                "id": "survey_talk",
+                "name": "文献综述汇报",
+                "description": "面向领域综述：研究脉络 → 技术分类 → 代表工作对比表 → 开放挑战",
+                "style": "professional",
+            },
+            "proposal_defense": {
+                "id": "proposal_defense",
+                "name": "开题与答辩汇报",
+                "description": "面向开题/中期答辩：研究背景 → 技术路线 → 实验规划 → 预期成果",
+                "style": "minimal",
+            },
             "default": {
+                "id": "default",
                 "name": "默认模板",
-                "description": "简洁专业的默认模板",
-                "style": "professional"
+                "description": "简洁专业的通用汇报模板",
+                "style": "professional",
             },
             "business": {
+                "id": "business",
                 "name": "商务模板",
-                "description": "适合商务汇报的模板",
-                "style": "professional"
+                "description": "适合技术方案与项目汇报",
+                "style": "professional",
             },
             "creative": {
+                "id": "creative",
                 "name": "创意模板",
-                "description": "富有创意的设计模板",
-                "style": "creative"
+                "description": "富有视觉冲击力的演示模板",
+                "style": "creative",
             },
             "minimal": {
+                "id": "minimal",
                 "name": "简约模板",
-                "description": "简约风格的模板",
-                "style": "minimal"
-            }
+                "description": "极简学术风格模板",
+                "style": "minimal",
+            },
         }
-        return templates.get(template_name, templates["default"])
+        return templates.get(template_name, templates["group_meeting"])
 
     async def list_templates(self) -> List[Dict[str, Any]]:
-        """列出所有可用模板"""
-        return [
-            await self.get_ppt_template("default"),
-            await self.get_ppt_template("business"),
-            await self.get_ppt_template("creative"),
-            await self.get_ppt_template("minimal")
+        """列出所有可用模板（学术组会模板置顶）"""
+        order = [
+            "group_meeting",
+            "survey_talk",
+            "proposal_defense",
+            "default",
+            "business",
+            "creative",
+            "minimal",
         ]
+        return [await self.get_ppt_template(k) for k in order]
