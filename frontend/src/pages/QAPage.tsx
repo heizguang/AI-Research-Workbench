@@ -22,8 +22,7 @@ import { agentLoopAPI, historyAPI } from '../services/api';
 import { QAHistoryItem, ConversationMessage } from '../types';
 import { useLocation } from 'react-router-dom';
 import { generateUUID, hashString } from '../utils';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import MarkdownRenderer from '../components/MarkdownRenderer';
 import { useResponsive } from '../hooks/useResponsive';
 
 const { Title, Text } = Typography;
@@ -336,9 +335,9 @@ const QAPage: React.FC = () => {
             }
           >
             {showReportPreview ? (
-              <div className="report-content" style={{ flex: 1, overflowY: 'auto', padding: '0 4px' }}>
+              <div style={{ flex: 1, overflowY: 'auto', padding: '0 4px' }}>
                 {reportContent ? (
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{reportContent}</ReactMarkdown>
+                  <MarkdownRenderer content={reportContent} variant="compact" />
                 ) : (
                   <Empty description="暂无报告内容" style={{ padding: '48px 0' }} />
                 )}
@@ -375,9 +374,9 @@ const QAPage: React.FC = () => {
                 </Button>
               </div>
               {showReportPreview ? (
-                <div className="report-content" style={{ flex: 1, overflowY: 'auto', padding: '0 4px' }}>
+                <div style={{ flex: 1, overflowY: 'auto', padding: '0 4px' }}>
                   {reportContent ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{reportContent}</ReactMarkdown>
+                    <MarkdownRenderer content={reportContent} variant="compact" />
                   ) : (
                     <Empty description="暂无报告内容" style={{ padding: '48px 0' }} />
                   )}
@@ -454,7 +453,7 @@ const QAPage: React.FC = () => {
                         {msg.role === 'user' ? (
                           <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
                         ) : (
-                          <div className="report-content"><ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown></div>
+                          <MarkdownRenderer content={msg.content} variant="compact" />
                         )}
                       </div>
                     </List.Item>

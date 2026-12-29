@@ -28,6 +28,7 @@ import { historyAPI, memoryAPI, reportAPI } from '../services/api';
 import { ConversationMessage, QAHistoryItem } from '../types';
 import { useNavigate } from 'react-router-dom';
 import { useResponsive } from '../hooks/useResponsive';
+import MarkdownRenderer from '../components/MarkdownRenderer';
 
 const { Title, Paragraph, Text } = Typography;
 const { Search } = Input;
@@ -366,8 +367,8 @@ const HistoryPage: React.FC = () => {
                     description={
                       <div>
                         <Tag color="green">回答</Tag>
-                        <div style={{ marginTop: 8, whiteSpace: 'pre-wrap' }}>
-                          {firstA?.content || ''}
+                        <div style={{ marginTop: 8 }}>
+                          <MarkdownRenderer content={firstA?.content || ''} variant="compact" />
                         </div>
                       </div>
                     }

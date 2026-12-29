@@ -26,8 +26,7 @@ import {
   LayoutOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import MarkdownRenderer from '../components/MarkdownRenderer';
 import { reportAPI, documentAPI, pptAPI, agentLoopAPI, getBackendBase } from '../services/api';
 import { ReportMode, ReportFormat, Report, PPTConfig, CanvasFormat } from '../types';
 import { useNavigate } from 'react-router-dom';
@@ -713,9 +712,7 @@ const ReportPage: React.FC = () => {
               </div>
             ) : report ? (
               <div>
-                <div className="report-content">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{report.content}</ReactMarkdown>
-                </div>
+                <MarkdownRenderer content={report.content} />
               </div>
             ) : (
               <div style={{ textAlign: 'center', padding: '48px 0', color: '#999' }}>
