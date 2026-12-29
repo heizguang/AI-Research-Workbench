@@ -35,6 +35,13 @@ import { useResponsive } from '../hooks/useResponsive';
 const { Text } = Typography;
 const { TextArea } = Input;
 
+const ACADEMIC_QUICK_QUESTIONS = [
+  '请拆解本文的核心方法架构与关键设计取舍，并标注页码或来源',
+  '请汇总主实验与消融实验指标对比，说明哪项模块贡献最大',
+  '从工程落地角度分析复现难点、算力/显存开销与潜在瓶颈',
+  '指出论文的局限性（Limitations）以及后续可行的改进方向',
+];
+
 const QAPage: React.FC = () => {
   const { isMobile } = useResponsive();
   const location = useLocation();
@@ -656,10 +663,24 @@ const QAPage: React.FC = () => {
               </div>
             )}
 
+            <Space wrap size={[6, 6]} style={{ marginBottom: 8 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>快捷追问：</Text>
+              {ACADEMIC_QUICK_QUESTIONS.map((q) => (
+                <Tag
+                  key={q}
+                  color="geekblue"
+                  style={{ cursor: 'pointer', margin: 0, borderRadius: 999 }}
+                  onClick={() => setQuestion(q)}
+                >
+                  {q.slice(0, 16)}…
+                </Tag>
+              ))}
+            </Space>
+
             <div className="chat-input">
               <TextArea
                 rows={2}
-                placeholder="请输入问题... (Enter发送，Shift+Enter换行)"
+                placeholder="围绕精读论文/综述提出深度问题... (Enter发送，Shift+Enter换行)"
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 onKeyDown={handleKeyDown}

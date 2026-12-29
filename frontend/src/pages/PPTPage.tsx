@@ -203,26 +203,26 @@ const PPTPage: React.FC = () => {
   const templateOptions =
     templateItems.length > 0
       ? templateItems.map((t) => ({
-          value: t.name,
+          value: t.id || t.name,
           label: `${t.name}${t.description ? ` - ${t.description}` : ''}`,
         }))
       : [
+          { value: 'group_meeting', label: '组会论文精读 - 动机 → 方法 → 实验与消融 → 讨论' },
+          { value: 'survey_talk', label: '文献综述汇报 - 脉络 → 技术分类 → 对比表 → 挑战' },
+          { value: 'proposal_defense', label: '开题与答辩汇报 - 背景 → 技术路线 → 实验规划' },
           { value: 'default', label: '默认模板 - 简洁专业' },
-          { value: 'business', label: '商务模板 - 适合商业汇报' },
-          { value: 'creative', label: '创意模板 - 现代视觉风格' },
-          { value: 'minimal', label: '简约模板 - 极简大留白' },
         ];
 
   return (
     <div style={{ padding: '4px 0' }}>
       <Paragraph type="secondary" style={{ marginBottom: 16 }}>
-        粘贴或从历史报告导入正文，选择模板、画幅与配色方案，AI 将自动结构化排版生成可编辑 PPTX。
+        粘贴或从归档导入论文精读笔记 / 文献综述，选择组会精读、综述汇报或答辩模板，一键生成可编辑 PPTX。
       </Paragraph>
 
       <Row gutter={[20, 20]}>
         <Col xs={24} lg={11}>
           <Card
-            title="内容与样式配置"
+            title="组会 / 汇报 PPT 配置"
             extra={
               savedReports.length > 0 && (
                 <Select
@@ -230,9 +230,9 @@ const PPTPage: React.FC = () => {
                   allowClear
                   showSearch
                   loading={importingReport}
-                  placeholder="从历史报告导入..."
+                  placeholder="从归档论文/综述导入..."
                   optionFilterProp="label"
-                  style={{ width: isMobile ? 140 : 190 }}
+                  style={{ width: isMobile ? 140 : 195 }}
                   onChange={(val) => {
                     if (val) handleImportReport(val);
                   }}
@@ -246,7 +246,7 @@ const PPTPage: React.FC = () => {
               layout="vertical"
               onFinish={handleGenerate}
               initialValues={{
-                template: templateOptions[0]?.value || 'default',
+                template: 'group_meeting',
                 style: 'professional',
                 canvas_format: 'ppt169',
                 color_scheme: 'blue',

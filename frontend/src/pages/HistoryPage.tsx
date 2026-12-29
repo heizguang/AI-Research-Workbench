@@ -11,6 +11,7 @@ import {
   Modal,
   Popconfirm,
   Radio,
+  Segmented,
   Space,
   Spin,
   Tabs,
@@ -19,6 +20,7 @@ import {
   message,
 } from 'antd';
 import {
+  BookOutlined,
   CopyOutlined,
   DeleteOutlined,
   DownloadOutlined,
@@ -44,8 +46,11 @@ const { Paragraph, Text } = Typography;
 const { Search } = Input;
 
 const MODE_LABELS: Record<string, { label: string; color: string }> = {
+  single_paper: { label: '单篇精读', color: 'blue' },
+  paper_compare: { label: '多篇对比', color: 'purple' },
+  literature_review: { label: '文献综述', color: 'cyan' },
   ai: { label: 'AI 调研', color: 'geekblue' },
-  document: { label: '文档分析', color: 'cyan' },
+  document: { label: '文档分析', color: 'geekblue' },
   search: { label: '网络搜索', color: 'blue' },
 };
 
@@ -75,6 +80,7 @@ const HistoryPage: React.FC = () => {
   const [reports, setReports] = useState<any[]>([]);
   const [traces, setTraces] = useState<TraceSummary[]>([]);
   const [reportFilter, setReportFilter] = useState('');
+  const [modeFilter, setModeFilter] = useState<string>('all');
   const [qaFilter, setQaFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
@@ -300,15 +306,45 @@ const HistoryPage: React.FC = () => {
     });
   };
 
+  const handleExportBibtexFromArchive = async (report: any) => {
+    try {
+      const full = report.metadata ? report : (await reportAPI.get(report.id)).data;
+      const bibtex = full?.metadata?.bibtex || full?.metadata?.citation_report?.bibtex || '';
+      if (!bibtex) {
+        message.info('该归档报告暂未附带 BibTeX 条目');
+        return;
+      }
+      const blob = new Blob([bibtex], { type: 'application/x-bibtex;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${(report.topic || 'references').slice(0, 32)}.bib`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      message.success('BibTeX (.bib) 下载已开始');
+    } catch {
+      message.error('导出 BibTeX 失败');
+    }
+  };
+
   const filteredReports = useMemo(() => {
     const q = reportFilter.trim().toLowerCase();
-    if (!q) return reports;
-    return reports.filter(
-      (r) =>
+    return reports.filter((r) => {
+      const rMode = r.research_mode || r.mode || '';
+      if (modeFilter !== 'all' && rMode !== modeFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const paperStr = Array.isArray(r.paper_ids) ? r.paper_ids.join(' ').toLowerCase() : '';
+      return (
         (r.topic || '').toLowerCase().includes(q) ||
-        (r.content_preview || '').toLowerCase().includes(q),
-    );
-  }, [reports, reportFilter]);
+        (r.content_preview || '').toLowerCase().includes(q) ||
+        paperStr.includes(q)
+      );
+    });
+  }, [reports, reportFilter, modeFilter]);
 
   const filteredQA = useMemo(() => {
     const q = qaFilter.trim().toLowerCase();
@@ -332,22 +368,35 @@ const HistoryPage: React.FC = () => {
       ),
       children: (
         <Card>
-          <div style={{ marginBottom: 14 }}>
+          <Space wrap style={{ marginBottom: 14, width: '100%', justifyContent: 'space-between' }}>
+            <Segmented
+              size="small"
+              value={modeFilter}
+              onChange={(val) => setModeFilter(String(val))}
+              options={[
+                { label: '全部归档', value: 'all' },
+                { label: '单篇精读', value: 'single_paper' },
+                { label: '多篇对比', value: 'paper_compare' },
+                { label: '文献综述', value: 'literature_review' },
+              ]}
+            />
             <Input
               prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-              placeholder="按报告标题或摘要关键词筛选..."
+              placeholder="按标题、arXiv ID 或摘要筛选..."
               value={reportFilter}
               onChange={(e) => setReportFilter(e.target.value)}
               allowClear
+              style={{ width: isMobile ? '100%' : 280 }}
             />
-          </div>
+          </Space>
           {filteredReports.length === 0 ? (
             <Empty description={reports.length === 0 ? '暂无历史报告' : '未找到匹配的报告'} />
           ) : (
             <List
               dataSource={filteredReports}
               renderItem={(item) => {
-                const modeInfo = MODE_LABELS[item.mode] || { label: item.mode || '报告', color: 'default' };
+                const modeKey = item.research_mode || item.mode;
+                const modeInfo = MODE_LABELS[modeKey] || { label: modeKey || '报告', color: 'default' };
                 const actions = isMobile
                   ? [
                       <Button
@@ -364,8 +413,11 @@ const HistoryPage: React.FC = () => {
                         menu={{
                           items: [
                             { key: 'download', label: '导出下载', icon: <DownloadOutlined />, onClick: () => handleDownloadReport(item) },
-                            { key: 'qa', label: '导入智能问答', icon: <QuestionCircleOutlined />, onClick: () => handleImportToQA(item) },
-                            { key: 'ppt', label: '导入制作 PPT', icon: <FilePptOutlined />, onClick: () => handleImportToPPT(item) },
+                            ...(item.has_bibtex
+                              ? [{ key: 'bibtex', label: '导出 BibTeX', icon: <BookOutlined />, onClick: () => handleExportBibtexFromArchive(item) }]
+                              : []),
+                            { key: 'qa', label: '导入论文追问', icon: <QuestionCircleOutlined />, onClick: () => handleImportToQA(item) },
+                            { key: 'ppt', label: '导入制作组会 PPT', icon: <FilePptOutlined />, onClick: () => handleImportToPPT(item) },
                             { type: 'divider' },
                             { key: 'delete', label: '删除报告', danger: true, icon: <DeleteOutlined />, onClick: () => handleDeleteReport(item.id) },
                           ],
@@ -378,11 +430,18 @@ const HistoryPage: React.FC = () => {
                       <Button key="view" type="link" icon={<EyeOutlined />} onClick={() => handlePreviewReport(item)}>
                         阅读
                       </Button>,
+                      ...(item.has_bibtex
+                        ? [
+                            <Button key="bibtex" type="link" icon={<BookOutlined />} onClick={() => handleExportBibtexFromArchive(item)}>
+                              BibTeX
+                            </Button>,
+                          ]
+                        : []),
                       <Button key="download" type="link" icon={<DownloadOutlined />} onClick={() => handleDownloadReport(item)}>
                         导出
                       </Button>,
                       <Button key="qa" type="link" icon={<QuestionCircleOutlined />} onClick={() => handleImportToQA(item)}>
-                        问答
+                        追问
                       </Button>,
                       <Button key="ppt" type="link" icon={<FilePptOutlined />} onClick={() => handleImportToPPT(item)}>
                         PPT
@@ -412,6 +471,17 @@ const HistoryPage: React.FC = () => {
                           </Button>
                           <Tag color={modeInfo.color} style={{ margin: 0 }}>{modeInfo.label}</Tag>
                           <Tag color="green" style={{ margin: 0 }}>{FORMAT_LABELS[item.format] || item.format}</Tag>
+                          {typeof item.grounding_rate === 'number' && (
+                            <Tag color={item.grounding_rate >= 0.9 ? 'success' : 'warning'} style={{ margin: 0 }}>
+                              溯源 {Math.round(item.grounding_rate * 100)}%
+                            </Tag>
+                          )}
+                          {Array.isArray(item.paper_ids) &&
+                            item.paper_ids.slice(0, 3).map((aid: string) => (
+                              <Tag key={aid} color="geekblue" style={{ margin: 0, fontSize: 11 }}>
+                                arXiv:{aid}
+                              </Tag>
+                            ))}
                         </Space>
                       }
                       description={
