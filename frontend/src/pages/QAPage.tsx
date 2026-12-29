@@ -17,6 +17,7 @@ import {
   HistoryOutlined,
   EyeOutlined,
   MenuOutlined,
+  StopOutlined,
 } from '@ant-design/icons';
 import { agentLoopAPI, historyAPI } from '../services/api';
 import { QAHistoryItem, ConversationMessage } from '../types';
@@ -41,6 +42,7 @@ const QAPage: React.FC = () => {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toolStatus, setToolStatus] = useState('');
+  const [currentTaskId, setCurrentTaskId] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fullAnswerRef = useRef('');
   const streamAbortRef = useRef<AbortController | null>(null);
@@ -84,9 +86,27 @@ const QAPage: React.FC = () => {
     }
   };
 
+  const handleStopAsk = async () => {
+    const tid = currentTaskId;
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    if (tid) {
+      try {
+        await agentLoopAPI.interrupt(tid);
+      } catch (err) {
+        console.error('中断问答失败:', err);
+      }
+    }
+    setCurrentTaskId('');
+    setLoading(false);
+    setToolStatus('');
+    message.info('已停止生成回答');
+  };
+
   const handleNewChat = () => {
     streamAbortRef.current?.abort();
     streamAbortRef.current = null;
+    setCurrentTaskId('');
     setLoading(false);
     setToolStatus('');
     setMessages([]);
@@ -167,6 +187,7 @@ const QAPage: React.FC = () => {
       }
 
       const taskId = response.task_id;
+      setCurrentTaskId(taskId);
       let savedInStream = false;
 
       const persistQA = async (answerText: string) => {
@@ -230,6 +251,7 @@ const QAPage: React.FC = () => {
         },
         // onDone
         async () => {
+          setCurrentTaskId('');
           setToolStatus('');
           const answer = fullAnswerRef.current || fullAnswer;
           await persistQA(answer);
@@ -238,6 +260,7 @@ const QAPage: React.FC = () => {
         },
         // onError
         (error: string) => {
+          setCurrentTaskId('');
           setToolStatus('');
           message.error(error);
           setLoading(false);
@@ -478,15 +501,25 @@ const QAPage: React.FC = () => {
                 onKeyDown={handleKeyDown}
                 disabled={loading}
               />
-              <Button
-                type="primary"
-                icon={<SendOutlined />}
-                onClick={handleAsk}
-                loading={loading}
-                style={{ height: 'auto' }}
-              >
-                发送
-              </Button>
+              {loading ? (
+                <Button
+                  danger
+                  icon={<StopOutlined />}
+                  onClick={handleStopAsk}
+                  style={{ height: 'auto' }}
+                >
+                  停止
+                </Button>
+              ) : (
+                <Button
+                  type="primary"
+                  icon={<SendOutlined />}
+                  onClick={handleAsk}
+                  style={{ height: 'auto' }}
+                >
+                  发送
+                </Button>
+              )}
             </div>
           </div>
         </Card>

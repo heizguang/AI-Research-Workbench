@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Input, Button, Space } from 'antd';
+import { Modal, Input, Button, Space, Tag } from 'antd';
 import { QuestionCircleOutlined } from '@ant-design/icons';
 
 interface AskUserModalProps {
@@ -45,25 +45,30 @@ const AskUserModal: React.FC<AskUserModalProps> = ({
     <Modal
       title={
         <Space>
-          <QuestionCircleOutlined style={{ color: '#1890ff' }} />
-          <span>Agent 想问你</span>
+          <QuestionCircleOutlined style={{ color: '#4f46e5' }} />
+          <span>Agent 需要你的确认</span>
+          {taskId && <Tag style={{ fontSize: 11, margin: 0 }}>#{taskId.slice(0, 6)}</Tag>}
         </Space>
       }
       open={visible}
-      onCancel={onClose}
+      onCancel={handleSkip}
       footer={null}
       width={480}
       centered
       maskClosable={false}
     >
       <div style={{ marginBottom: 16 }}>
-        <div style={{
-          padding: '12px 16px',
-          background: '#f6f8fa',
-          borderRadius: 8,
-          fontSize: 14,
-          lineHeight: 1.6,
-        }}>
+        <div
+          style={{
+            padding: '12px 16px',
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            borderRadius: 8,
+            fontSize: 14,
+            lineHeight: 1.6,
+            color: '#1e293b',
+          }}
+        >
           {question}
         </div>
       </div>
@@ -71,11 +76,11 @@ const AskUserModal: React.FC<AskUserModalProps> = ({
       <Input.TextArea
         value={answer}
         onChange={(e) => setAnswer(e.target.value)}
-        placeholder="输入你的回复..."
+        placeholder="输入你的回复（Enter 发送，Shift+Enter 换行）..."
         rows={3}
         autoFocus
-        onPressEnter={(e) => {
-          if (!e.shiftKey) {
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             handleSend();
           }
@@ -83,9 +88,9 @@ const AskUserModal: React.FC<AskUserModalProps> = ({
       />
 
       <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-        <Button onClick={handleSkip}>跳过</Button>
+        <Button onClick={handleSkip}>跳过，由 AI 自主决定</Button>
         <Button type="primary" onClick={handleSend} disabled={!answer.trim()}>
-          发送
+          发送回复
         </Button>
       </div>
     </Modal>

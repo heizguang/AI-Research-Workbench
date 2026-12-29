@@ -15,6 +15,7 @@ import {
   Modal,
   Tabs,
   Dropdown,
+  Drawer,
 } from 'antd';
 import {
   UploadOutlined,
@@ -25,10 +26,15 @@ import {
   FilePptOutlined,
   LayoutOutlined,
   ThunderboltOutlined,
+  SettingOutlined,
+  StopOutlined,
 } from '@ant-design/icons';
 import MarkdownRenderer from '../components/MarkdownRenderer';
+import AgentLoopTrace, { TraceStatus } from '../components/AgentLoopTrace';
+import AskUserModal from '../components/AskUserModal';
+import ToolConfigPanel from '../components/ToolConfigPanel';
 import { reportAPI, documentAPI, pptAPI, agentLoopAPI, getBackendBase } from '../services/api';
-import { ReportMode, ReportFormat, Report, PPTConfig, CanvasFormat } from '../types';
+import { ReportMode, ReportFormat, Report, PPTConfig, CanvasFormat, LoopEvent, ToolInfo } from '../types';
 import { useNavigate } from 'react-router-dom';
 import { useResponsive } from '../hooks/useResponsive';
 
@@ -62,6 +68,85 @@ const ReportPage: React.FC = () => {
 
   // 已上传文件（用于展示与移除）
   const [uploadedFile, setUploadedFile] = useState<{ name: string; path: string } | null>(null);
+  // Agent Loop 实时轨迹、任务控制、工具配置与 AskUser 追问状态
+  const [traceEvents, setTraceEvents] = useState<LoopEvent[]>([]);
+  const [traceStatus, setTraceStatus] = useState<TraceStatus>('idle');
+  const [currentTaskId, setCurrentTaskId] = useState<string>('');
+  const [toolGroup, setToolGroup] = useState<string>('full');
+  const [availableTools, setAvailableTools] = useState<ToolInfo[]>([]);
+  const [toolDrawerOpen, setToolDrawerOpen] = useState(false);
+  const [togglingTool, setTogglingTool] = useState<string | null>(null);
+  const [askUserState, setAskUserState] = useState<{
+    visible: boolean;
+    question: string;
+    toolCallId: string;
+    taskId: string;
+  }>({ visible: false, question: '', toolCallId: '', taskId: '' });
+
+  const loadTools = async () => {
+    try {
+      const res = await agentLoopAPI.getTools();
+      if (res.success && res.data?.tools) {
+        setAvailableTools(res.data.tools);
+      }
+    } catch (err) {
+      console.error('加载工具列表失败:', err);
+    }
+  };
+
+  useEffect(() => {
+    loadTools();
+  }, []);
+
+  const handleToggleTool = async (toolName: string) => {
+    setTogglingTool(toolName);
+    try {
+      const res = await agentLoopAPI.toggleTool(toolName);
+      if (res.success && res.data) {
+        setAvailableTools((prev) =>
+          prev.map((t) => (t.name === toolName ? { ...t, enabled: res.data!.enabled } : t)),
+        );
+        message.success(`工具 ${toolName} 已${res.data.enabled ? '开启' : '关闭'}`);
+      }
+    } catch {
+      message.error(`切换工具 ${toolName} 失败`);
+    } finally {
+      setTogglingTool(null);
+    }
+  };
+
+  const handleStopGenerate = async () => {
+    const tid = currentTaskId;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    if (tid) {
+      try {
+        await agentLoopAPI.interrupt(tid);
+      } catch (err) {
+        console.error('发送中断请求失败:', err);
+      }
+    }
+    setLoading(false);
+    setTraceStatus('interrupted');
+    setProgressStatus('');
+    message.info('已停止报告生成');
+  };
+
+  const handleAskUserReply = async (toolCallId: string, answer: string) => {
+    if (!askUserState.taskId) return;
+    try {
+      const res = await agentLoopAPI.reply(askUserState.taskId, toolCallId, answer);
+      if (!res.success) {
+        message.warning(res.error || '提交回复失败');
+      }
+    } catch {
+      message.error('提交回复出错');
+    }
+  };
+
+  const handleAskUserSkip = (toolCallId: string) => {
+    handleAskUserReply(toolCallId, '跳过，请自行判断');
+  };
 
   // 加载动态模板列表
   useEffect(() => {
@@ -121,6 +206,9 @@ const ReportPage: React.FC = () => {
 
     setLoading(true);
     setReport(null);
+    setTraceEvents([]);
+    setTraceStatus('running');
+    setCurrentTaskId('');
     const reportContentRef = { current: '' as string };
     const reportSavedRef = { current: false };
     const terminalHandledRef = { current: false };
@@ -172,29 +260,43 @@ const ReportPage: React.FC = () => {
       // 启动 agent loop 任务
       const response = await agentLoopAPI.run({
         goal,
-        tool_group: 'full',
+        tool_group: toolGroup,
         model: 'smart',
         max_loops: 6,
         // 文件报告流程专用字段
         file_path: requestData.file_path || undefined,
         include_search: requestData.include_search ?? undefined,
         topic: requestData.file_path ? requestData.topic : undefined,
-      }) as any;
+        additional_requirements: requestData.additional_requirements || undefined,
+      });
 
       if (!response.task_id) {
         setLoading(false);
+        setTraceStatus('failed');
         message.error('启动任务失败');
         return;
       }
 
       const taskId = response.task_id;
+      setCurrentTaskId(taskId);
       setProgressStatus('任务已提交，正在处理...');
 
       // 建立 SSE 连接
       const controller = agentLoopAPI.stream(
         taskId,
         // onStep — 处理每个 agent loop 事件
-        (event: any) => {
+        (event) => {
+          setTraceEvents((prev) => [...prev, event]);
+          if (event.type === 'ask_user' && event.tool_call_id) {
+            setAskUserState({
+              visible: true,
+              question: event.content || (event.tool_input?.question as string) || '请补充更多信息',
+              toolCallId: event.tool_call_id,
+              taskId,
+            });
+            setProgressStatus('等待您的确认回复...');
+            return;
+          }
           if (event.type === 'start') {
             // 文件报告流水线：明确提示走"解析文档 → 生成报告"分支
             if (event.stage === '文件报告') {
@@ -304,17 +406,23 @@ const ReportPage: React.FC = () => {
               persistReport(requestData.topic, content);
             }
             if (event.status === 'max_loops_reached') {
+              setTraceStatus('completed');
               message.warning('已达到处理轮次上限，返回当前结果');
             } else if (event.status === 'interrupted') {
+              setTraceStatus('interrupted');
               message.info('已停止报告生成');
             } else if (content) {
+              setTraceStatus('completed');
               message.success('报告生成完成！');
+            } else {
+              setTraceStatus('completed');
             }
             setLoading(false);
             setProgressStatus('');
           } else if (event.type === 'error') {
             terminalHandledRef.current = true;
             setLoading(false);
+            setTraceStatus('failed');
             setProgressStatus('');
             message.error(event.content || '报告生成失败');
           }
@@ -323,6 +431,7 @@ const ReportPage: React.FC = () => {
         () => {
           setLoading(false);
           setProgressStatus('');
+          setTraceStatus((prev) => (prev === 'running' ? 'completed' : prev));
           if (!terminalHandledRef.current && reportContentRef.current) {
             persistReport(requestData.topic, reportContentRef.current);
             message.success('报告生成完成！');
@@ -332,6 +441,7 @@ const ReportPage: React.FC = () => {
         (error: string) => {
           terminalHandledRef.current = true;
           setLoading(false);
+          setTraceStatus('failed');
           setProgressStatus('');
           message.error(error || '流式连接出错');
         },
@@ -340,6 +450,7 @@ const ReportPage: React.FC = () => {
       abortControllerRef.current = controller;
     } catch (err: any) {
       setLoading(false);
+      setTraceStatus('failed');
       setProgressStatus('');
       message.error(err.message || '启动任务失败');
     }
@@ -558,7 +669,23 @@ const ReportPage: React.FC = () => {
 
       <Row gutter={isMobile ? 12 : 24}>
         <Col xs={24} md={10}>
-          <Card title="生成设置" style={{ marginBottom: isMobile ? 12 : 0 }}>
+          <Card
+            title="生成设置"
+            style={{ marginBottom: isMobile ? 12 : 0 }}
+            extra={
+              <Button
+                type="text"
+                size="small"
+                icon={<SettingOutlined />}
+                onClick={() => {
+                  loadTools();
+                  setToolDrawerOpen(true);
+                }}
+              >
+                工具配置
+              </Button>
+            }
+          >
             <Form
               form={form}
               layout="vertical"
@@ -635,15 +762,27 @@ const ReportPage: React.FC = () => {
               </Form.Item>
 
               <Form.Item>
-                <Button
-                  type="primary"
-                  htmlType="submit"
-                  loading={loading}
-                  block
-                  size="large"
-                >
-                  生成报告
-                </Button>
+                <Space direction="vertical" style={{ width: '100%' }} size={8}>
+                  <Button
+                    type="primary"
+                    htmlType="submit"
+                    loading={loading}
+                    block
+                    size="large"
+                  >
+                    {loading ? '正在生成报告...' : '生成报告'}
+                  </Button>
+                  {loading && (
+                    <Button
+                      danger
+                      block
+                      icon={<StopOutlined />}
+                      onClick={handleStopGenerate}
+                    >
+                      停止生成
+                    </Button>
+                  )}
+                </Space>
               </Form.Item>
             </Form>
           </Card>
@@ -700,14 +839,27 @@ const ReportPage: React.FC = () => {
             style={{ height: 'calc(100vh - 200px)' }}
             styles={{ body: { height: 'calc(100vh - 280px)', overflowY: 'auto' } }}
           >
+            {traceEvents.length > 0 && (
+              <div style={{ marginBottom: 16 }}>
+                <AgentLoopTrace
+                  events={traceEvents}
+                  status={traceStatus}
+                  totalLoops={Math.max(...traceEvents.map((e) => e.loop || 0), 0)}
+                  maxLoops={6}
+                  totalTokens={traceEvents.reduce((acc, e) => acc + (e.tokens || 0), 0)}
+                  onInterrupt={handleStopGenerate}
+                />
+              </div>
+            )}
+
             {loading ? (
-              <div style={{ textAlign: 'center', padding: '48px 0' }}>
+              <div style={{ textAlign: 'center', padding: '32px 0' }}>
                 <Spin size="large" />
-                <Paragraph style={{ marginTop: 16, fontSize: 16, color: '#666' }}>
+                <Paragraph style={{ marginTop: 16, fontSize: 15, color: '#475569' }}>
                   {progressStatus || '正在生成报告，请稍候...'}
                 </Paragraph>
-                <Paragraph style={{ marginTop: 8, fontSize: 13, color: '#999' }}>
-                  首次生成可能需要 1-3 分钟，请耐心等待
+                <Paragraph style={{ marginTop: 6, fontSize: 13, color: '#94a3b8' }}>
+                  可在上方实时查看 Agent 思考与工具调用轨迹，或随时点击「停止生成」
                 </Paragraph>
               </div>
             ) : report ? (
@@ -986,6 +1138,31 @@ const ReportPage: React.FC = () => {
           )}
         </Form>
       </Modal>
+      <Drawer
+        title="Agent 工具配置"
+        placement="right"
+        width={isMobile ? '90vw' : 400}
+        open={toolDrawerOpen}
+        onClose={() => setToolDrawerOpen(false)}
+      >
+        <ToolConfigPanel
+          tools={availableTools}
+          selectedGroup={toolGroup}
+          onGroupChange={setToolGroup}
+          onToggleTool={handleToggleTool}
+          togglingTool={togglingTool}
+        />
+      </Drawer>
+
+      <AskUserModal
+        visible={askUserState.visible}
+        question={askUserState.question}
+        toolCallId={askUserState.toolCallId}
+        taskId={askUserState.taskId}
+        onReply={handleAskUserReply}
+        onSkip={handleAskUserSkip}
+        onClose={() => setAskUserState((prev) => ({ ...prev, visible: false }))}
+      />
     </div>
   );
 };
