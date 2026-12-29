@@ -18,6 +18,269 @@ logger = logging.getLogger(__name__)
 _SHARED_OCR_MODEL = None
 _OCR_MODEL_LOCK = threading.Lock()
 
+# 学术论文标准章节识别正则（兼容阿拉伯数字、罗马数字与无编号标题）
+_ACADEMIC_SECTION_PATTERNS: List[tuple[str, re.Pattern]] = [
+    ("abstract", re.compile(r"^(?:abstract|摘\s*要)\b", re.IGNORECASE)),
+    ("introduction", re.compile(r"^(?:(?:\d+|I)[\.\s]+)?(?:introduction|引\s*言|绪\s*论)\b", re.IGNORECASE)),
+    ("related_work", re.compile(r"^(?:(?:\d+|II|III)[\.\s]+)?(?:related\s+works?|background|literature\s+review|preliminaries|相关工作)\b", re.IGNORECASE)),
+    ("method", re.compile(r"^(?:(?:\d+|II|III|IV)[\.\s]+)?(?:method(?:ology|s)?|approach|framework|model|architecture|proposed\s+\w+|system\s+design|方法|模型架构)\b", re.IGNORECASE)),
+    ("experiments", re.compile(r"^(?:(?:\d+|III|IV|V|VI)[\.\s]+)?(?:experiments?|experimental\s+(?:setup|results?)|evaluation|results?(?:\s+and\s+analysis)?|ablation|实验|评估)\b", re.IGNORECASE)),
+    ("discussion", re.compile(r"^(?:(?:\d+|IV|V|VI|VII)[\.\s]+)?(?:discussion|analysis|case\s+study|讨论|分析)\b", re.IGNORECASE)),
+    ("limitations", re.compile(r"^(?:(?:\d+|V|VI|VII|VIII)[\.\s]+)?(?:limitations?(?:\s+and\s+future\s+work)?|broader\s+impact|ethics|局限性)\b", re.IGNORECASE)),
+    ("conclusion", re.compile(r"^(?:(?:\d+|V|VI|VII|VIII|IX)[\.\s]+)?(?:conclusions?(?:\s+and\s+future\s+work)?|summary|总结|结论)\b", re.IGNORECASE)),
+    ("references", re.compile(r"^(?:(?:\d+[\.\s]+)?(?:references|bibliography|参考文献))$", re.IGNORECASE)),
+    ("appendix", re.compile(r"^(?:appendix(?:\s+[A-Z0-9]+)?|supplementary\s+material|附录)\b", re.IGNORECASE)),
+]
+
+_RUNNING_NOISE_RE = re.compile(
+    r"^(?:\d{1,4}|arXiv:\d{4}\.\d{4,5}(?:v\d+)?.*|preprint\.?\s*under\s+review\.?|published\s+as\s+a\s+conference\s+paper.*)$",
+    re.IGNORECASE,
+)
+
+
+def _extract_page_blocks_ordered(page) -> tuple[str, bool, int]:
+    """
+    基于 PyMuPDF blocks 几何坐标重建阅读顺序（支持单栏与双栏学术论文），
+    并过滤顶部/底部页眉页脚噪音。
+    返回: (ordered_text, is_two_column, noise_chars)
+    """
+    rect = page.rect
+    page_w = float(rect.width) or 612.0
+    page_h = float(rect.height) or 792.0
+    mid_x = page_w / 2.0
+    col_margin = page_w * 0.04
+
+    raw_blocks = page.get_text("blocks") or []
+    text_blocks = []
+    noise_chars = 0
+
+    for blk in raw_blocks:
+        if len(blk) < 7 or blk[6] != 0:
+            continue
+        x0, y0, x1, y1, raw_text = float(blk[0]), float(blk[1]), float(blk[2]), float(blk[3]), str(blk[4] or "")
+        cleaned = re.sub(r"[ \t]+\n", "\n", raw_text).strip()
+        if not cleaned:
+            continue
+
+        # 过滤页眉/页脚边缘纯页码、arXiv 边栏或会议运行眉标
+        in_margin_band = y1 <= page_h * 0.065 or y0 >= page_h * 0.935 or x1 <= page_w * 0.06
+        if in_margin_band and len(cleaned) <= 120:
+            single_line = re.sub(r"\s+", " ", cleaned)
+            if _RUNNING_NOISE_RE.match(single_line) or len(single_line) <= 6:
+                noise_chars += len(cleaned)
+                continue
+
+        text_blocks.append((x0, y0, x1, y1, cleaned))
+
+    if not text_blocks:
+        return "", False, noise_chars
+
+    # 判断是否为双栏排版：左右各自存在一定数量的半宽文本块
+    left_narrow = [b for b in text_blocks if (b[2] - b[0]) < page_w * 0.52 and b[2] <= mid_x + col_margin]
+    right_narrow = [b for b in text_blocks if (b[2] - b[0]) < page_w * 0.52 and b[0] >= mid_x - col_margin]
+    is_two_column = len(left_narrow) >= 2 and len(right_narrow) >= 2
+
+    if not is_two_column:
+        text_blocks.sort(key=lambda b: (round(b[1], 1), round(b[0], 1)))
+        return "\n\n".join(b[4] for b in text_blocks), False, noise_chars
+
+    # 双栏按通栏块（标题/摘要/宽表格）垂直分段，每段内部先左栏后右栏
+    full_width = []
+    column_blocks = []
+    for b in text_blocks:
+        width = b[2] - b[0]
+        spans_center = b[0] < mid_x - col_margin and b[2] > mid_x + col_margin
+        if width >= page_w * 0.58 or spans_center:
+            full_width.append(b)
+        else:
+            column_blocks.append(b)
+
+    full_width.sort(key=lambda b: (b[1], b[0]))
+    ordered_texts: List[str] = []
+
+    def _flush_band(band_blocks: List[tuple]) -> None:
+        left = [b for b in band_blocks if (b[0] + b[2]) / 2.0 < mid_x]
+        right = [b for b in band_blocks if (b[0] + b[2]) / 2.0 >= mid_x]
+        left.sort(key=lambda b: (b[1], b[0]))
+        right.sort(key=lambda b: (b[1], b[0]))
+        for b in left:
+            ordered_texts.append(b[4])
+        for b in right:
+            ordered_texts.append(b[4])
+
+    prev_y = -1.0
+    for fw in full_width:
+        band = [b for b in column_blocks if prev_y <= b[1] < fw[1]]
+        if band:
+            _flush_band(band)
+        ordered_texts.append(fw[4])
+        prev_y = fw[1]
+
+    tail_band = [b for b in column_blocks if b[1] >= prev_y]
+    if tail_band:
+        _flush_band(tail_band)
+
+    return "\n\n".join(ordered_texts), True, noise_chars
+
+
+def _match_academic_section(line: str) -> Optional[tuple[str, str]]:
+    """判断单行是否为学术论文章节标题，返回 (canonical_key, display_title)"""
+    stripped = re.sub(r"\s+", " ", (line or "")).strip()
+    if not stripped or len(stripped) > 90:
+        return None
+    # 排除明显是正文句子（以句号/逗号结尾且较长）
+    if len(stripped) > 40 and stripped.endswith((".", ",", ";")):
+        return None
+    for key, pattern in _ACADEMIC_SECTION_PATTERNS:
+        if pattern.match(stripped):
+            return key, stripped
+    # 兜底识别形如 "3.2 Training Details" 的短章节标题
+    if re.match(r"^(?:\d+(?:\.\d+){0,2}|[IVX]+)\.?\s+[A-Z][A-Za-z0-9\-\s:&/]{2,60}$", stripped):
+        return "section", stripped
+    return None
+
+
+def parse_academic_pdf_sync(
+    file_path: str,
+    strip_references: bool = True,
+    target_sections: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """
+    同步执行学术论文 PDF 结构化解析：
+    - 双栏坐标重排（恢复正确阅读顺序）
+    - 自动章节切分（Abstract / Introduction / Method / Experiments / Limitations / Conclusion / References）
+    - 注入 [P{page}] 页码锚点
+    - 默认剥离 References 尾部噪音并输出 Token 降噪统计
+    """
+    import fitz  # PyMuPDF
+
+    if not os.path.exists(file_path):
+        raise FileNotFoundError(f"PDF 文件不存在: {file_path}")
+
+    doc = fitz.open(file_path)
+    total_pages = len(doc)
+    two_col_pages = 0
+    raw_chars = 0
+    header_footer_chars = 0
+
+    sections: List[Dict[str, Any]] = [
+        {"key": "title_meta", "title": "Title & Metadata", "pages": [1], "chunks": []}
+    ]
+    current = sections[0]
+    in_references = False
+
+    try:
+        for page_idx in range(total_pages):
+            page_num = page_idx + 1
+            page = doc[page_idx]
+            raw_text = page.get_text("text") or ""
+            raw_chars += len(raw_text)
+
+            ordered_text, is_two_col, noise_len = _extract_page_blocks_ordered(page)
+            header_footer_chars += noise_len
+            if is_two_col:
+                two_col_pages += 1
+            if not ordered_text.strip():
+                continue
+
+            # 修复英文连字符断词（如 "trans-\nformer" -> "transformer"）
+            ordered_text = re.sub(r"([A-Za-z])-\n([a-z])", r"\1\2", ordered_text)
+
+            for para in ordered_text.split("\n\n"):
+                lines = [ln.strip() for ln in para.splitlines() if ln.strip()]
+                if not lines:
+                    continue
+
+                first_line = lines[0]
+                matched = _match_academic_section(first_line)
+                if matched:
+                    sec_key, sec_title = matched
+                    if sec_key == "references":
+                        in_references = True
+                    elif sec_key == "appendix":
+                        in_references = False
+                    elif in_references and sec_key != "references":
+                        in_references = False
+
+                    current = {
+                        "key": sec_key,
+                        "title": sec_title,
+                        "pages": [page_num],
+                        "chunks": [],
+                    }
+                    sections.append(current)
+                    remainder = " ".join(lines[1:]).strip()
+                    if remainder:
+                        current["chunks"].append(f"[P{page_num}] {remainder}")
+                else:
+                    if page_num not in current["pages"]:
+                        current["pages"].append(page_num)
+                    joined = " ".join(lines)
+                    current["chunks"].append(f"[P{page_num}] {joined}")
+    finally:
+        doc.close()
+
+    references_chars = 0
+    references_count = 0
+    final_sections: List[Dict[str, Any]] = []
+    wanted = {s.strip().lower() for s in (target_sections or []) if s and s.strip()}
+
+    for sec in sections:
+        content = "\n\n".join(sec["chunks"]).strip()
+        if not content:
+            continue
+        if sec["key"] == "references":
+            references_chars += len(content)
+            # 粗略统计参考文献条目数（[1] / [2] 或按行估算）
+            bracket_refs = re.findall(r"\[\d{1,3}\]", content)
+            references_count = max(len(set(bracket_refs)), len(sec["chunks"]))
+            if strip_references and not wanted:
+                continue
+
+        if wanted and sec["key"].lower() not in wanted and not any(w in sec["title"].lower() for w in wanted):
+            continue
+
+        final_sections.append(
+            {
+                "key": sec["key"],
+                "title": sec["title"],
+                "pages": sec["pages"],
+                "content": content,
+                "char_count": len(content),
+            }
+        )
+
+    structured_parts = [f"## {sec['title']} (P{sec['pages'][0]}-P{sec['pages'][-1]})\n{sec['content']}" for sec in final_sections]
+    structured_text = "\n\n".join(structured_parts)
+    cleaned_chars = len(structured_text)
+    saved_chars = max(0, raw_chars - cleaned_chars)
+    compression_ratio = round(saved_chars / raw_chars, 4) if raw_chars > 0 else 0.0
+
+    # 粗略按 1 token ≈ 3.8 chars 估算中英混排学术论文 Token
+    est_raw_tokens = int(raw_chars / 3.8)
+    est_cleaned_tokens = int(cleaned_chars / 3.8)
+
+    return {
+        "file_path": file_path,
+        "page_count": total_pages,
+        "is_two_column": two_col_pages > 0,
+        "two_column_pages": two_col_pages,
+        "sections": final_sections,
+        "section_names": [s["title"] for s in final_sections],
+        "references_count": references_count,
+        "structured_text": structured_text,
+        "stats": {
+            "raw_chars": raw_chars,
+            "cleaned_chars": cleaned_chars,
+            "references_chars": references_chars,
+            "header_footer_chars": header_footer_chars,
+            "saved_chars": saved_chars,
+            "compression_ratio": compression_ratio,
+            "estimated_tokens_raw": est_raw_tokens,
+            "estimated_tokens_cleaned": est_cleaned_tokens,
+        },
+    }
+
 
 class DocumentAgent(Agent):
     """文档智能体"""
@@ -43,9 +306,38 @@ class DocumentAgent(Agent):
             return await self._extract_content(file_path, file_type)
         elif action == "summarize":
             return await self._summarize_document(file_path, file_type)
+        elif action == "academic_parse":
+            strip_refs = bool(task.input.get("strip_references", True))
+            target_sections = task.input.get("sections")
+            return await self.parse_academic_pdf(
+                file_path,
+                strip_references=strip_refs,
+                target_sections=target_sections,
+            )
         else:
             logger.error(f"[DocumentAgent] 不支持的操作: {action}")
             raise ValueError(f"不支持的操作: {action}")
+
+    async def parse_academic_pdf(
+        self,
+        file_path: str,
+        strip_references: bool = True,
+        target_sections: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """异步非阻塞解析学术 PDF（双栏重排 + 章节切分 + 页码锚点 + Token 降噪统计）"""
+        result = await asyncio.to_thread(
+            parse_academic_pdf_sync,
+            file_path,
+            strip_references,
+            target_sections,
+        )
+        # 若纯扫描件无文字层，自动回退至 OCR
+        if not result.get("structured_text", "").strip():
+            logger.info(f"[DocumentAgent] 学术 PDF 无文字层，回退至整页 OCR: {file_path}")
+            ocr_text = await self._ocr_pdf(file_path)
+            result["structured_text"] = ocr_text
+            result["ocr_fallback"] = True
+        return result
 
     def _is_image(self, file_path: str) -> bool:
         """判断文件是否为图片"""
@@ -162,11 +454,15 @@ class DocumentAgent(Agent):
                 page = doc[page_idx]
                 page_parts = []
 
-                # 1. 提取文字层
-                text = (await asyncio.to_thread(page.get_text)).strip()
+                # 1. 提取文字层（自动适配双栏学术论文阅读顺序）
+                ordered_text, is_two_col, _noise = await asyncio.to_thread(_extract_page_blocks_ordered, page)
+                text = ordered_text.strip()
                 if text:
                     page_parts.append(text)
-                    logger.info(f"[DocumentAgent] 第 {page_idx + 1} 页文字层: {len(text)} 字符")
+                    logger.info(
+                        f"[DocumentAgent] 第 {page_idx + 1} 页文字层: {len(text)} 字符"
+                        + (" (双栏重排)" if is_two_col else "")
+                    )
 
                 # 2. 提取嵌入图片并 OCR
                 images = page.get_images(full=True)
