@@ -2,14 +2,53 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import App from './App';
 
-test('renders app title', () => {
-  render(<App />);
-  const titleElement = screen.getByText(/多智能体报告生成系统/i);
-  expect(titleElement).toBeInTheDocument();
+jest.mock('react-markdown', () => {
+  return function MockReactMarkdown({ children }: { children?: React.ReactNode }) {
+    return <div>{children}</div>;
+  };
 });
 
-test('renders home page by default', () => {
+jest.mock('remark-gfm', () => () => {});
+
+jest.mock('axios', () => ({
+  create: () => ({
+    interceptors: {
+      request: { use: jest.fn() },
+      response: { use: jest.fn() },
+    },
+    get: jest.fn().mockResolvedValue({ status: 'healthy', success: true, data: [] }),
+    post: jest.fn().mockResolvedValue({ success: true, data: {} }),
+    delete: jest.fn().mockResolvedValue({ success: true }),
+  }),
+  get: jest.fn().mockResolvedValue({ data: { success: true, data: {} } }),
+}));
+
+beforeAll(() => {
+  if (!window.matchMedia) {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      value: (query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+  }
+});
+
+test('renders application navigation and layout', () => {
   render(<App />);
-  const homeElement = screen.getByText(/首页/i);
-  expect(homeElement).toBeInTheDocument();
+  expect(screen.getAllByText(/首页/i).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/报告生成/i).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/智能问答/i).length).toBeGreaterThan(0);
+});
+
+test('renders home page CTA by default', () => {
+  render(<App />);
+  expect(screen.getByText(/开始生成报告/i)).toBeInTheDocument();
 });

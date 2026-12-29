@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Card, Switch, Tag, Space, Select, Typography, Tooltip } from 'antd';
 import {
   SearchOutlined, FileTextOutlined, CodeOutlined,
@@ -6,7 +6,7 @@ import {
 } from '@ant-design/icons';
 import { ToolInfo } from '../types';
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 const TOOL_GROUPS: Record<string, { label: string; description: string }> = {
   full: { label: '全部工具', description: '使用所有可用工具，适合复杂任务' },

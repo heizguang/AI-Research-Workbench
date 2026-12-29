@@ -10,7 +10,6 @@ import {
   Typography,
   message,
   Spin,
-  Divider,
   Row,
   Col,
   Modal,
@@ -30,13 +29,12 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { reportAPI, documentAPI, pptAPI, agentLoopAPI, getBackendBase } from '../services/api';
-import { ReportMode, ReportFormat, Report, PPTConfig, PPTStyle, CanvasFormat } from '../types';
+import { ReportMode, ReportFormat, Report, PPTConfig, CanvasFormat } from '../types';
 import { useNavigate } from 'react-router-dom';
 import { useResponsive } from '../hooks/useResponsive';
 
 const { Title, Paragraph } = Typography;
 const { TextArea } = Input;
-const { Option } = Select;
 
 const ReportPage: React.FC = () => {
   const { isMobile } = useResponsive();
@@ -48,7 +46,6 @@ const ReportPage: React.FC = () => {
   const [modifying, setModifying] = useState(false);
   const [showModify, setShowModify] = useState(false);
   const [editContent, setEditContent] = useState('');
-  const [searchContext, setSearchContext] = useState('');
   const [pptLoading, setPptLoading] = useState(false);
   const [showPPTConfig, setShowPPTConfig] = useState(false);
   const [pptConfig, setPptConfig] = useState<PPTConfig>({
@@ -66,15 +63,6 @@ const ReportPage: React.FC = () => {
 
   // 已上传文件（用于展示与移除）
   const [uploadedFile, setUploadedFile] = useState<{ name: string; path: string } | null>(null);
-  // 用户额外要求中含搜索关键词时，自动标记需要搜索
-  const [searchKeywordsDetected, setSearchKeywordsDetected] = useState(false);
-
-  // 监听额外要求输入，自动检测搜索关键词
-  useEffect(() => {
-    const requirements = form.getFieldValue('additional_requirements') || '';
-    const hasSearchKeyword = /搜索|查找|最新|进展/.test(requirements);
-    setSearchKeywordsDetected(hasSearchKeyword);
-  }, [form]);
 
   // 加载动态模板列表
   useEffect(() => {
@@ -246,19 +234,8 @@ const ReportPage: React.FC = () => {
             }
             if (event.tool === 'web_search') {
               if (event.tool_output) {
-                // 搜索完成 → 提取搜索结果
+                // 搜索完成 → 展示进度
                 setProgressStatus('搜索完成，正在整理结果...');
-                try {
-                  const output = JSON.parse(event.tool_output);
-                  if (output.results && Array.isArray(output.results)) {
-                    const contextText = output.results
-                      .map((r: any) => `${r.title || ''} - ${r.snippet || r.content || ''}`)
-                      .join('\n');
-                    setSearchContext(contextText);
-                  }
-                } catch {
-                  setSearchContext(event.tool_output);
-                }
               } else {
                 // 搜索开始
                 setProgressStatus('正在搜索相关信息...');
@@ -629,9 +606,15 @@ const ReportPage: React.FC = () => {
                   <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {uploadedFile.name}
                   </span>
-                  <a style={{ color: '#ff4d4f' }} onClick={handleRemoveFile}>
+                  <Button
+                    type="link"
+                    danger
+                    size="small"
+                    onClick={handleRemoveFile}
+                    style={{ padding: 0, height: 'auto' }}
+                  >
                     移除
-                  </a>
+                  </Button>
                 </div>
               )}
 

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Collapse, Tag, Typography, Spin, Empty } from 'antd';
+import React, { useEffect, useRef } from 'react';
+import { Button, Collapse, Tag, Typography, Spin, Empty } from 'antd';
 import {
   LoadingOutlined, CheckCircleOutlined, SearchOutlined,
   FileTextOutlined, CodeOutlined, QuestionCircleOutlined,
@@ -105,9 +105,9 @@ const AgentLoopTrace: React.FC<AgentLoopTraceProps> = ({
           </Text>
         </div>
         {status === 'running' && onInterrupt && (
-          <a onClick={onInterrupt} style={{ color: '#ff4d4f', fontSize: 12 }}>
+          <Button type="link" danger size="small" onClick={onInterrupt} style={{ padding: 0, height: 'auto', fontSize: 12 }}>
             停止
-          </a>
+          </Button>
         )}
       </div>
 
