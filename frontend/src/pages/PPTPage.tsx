@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Card,
   Form,
@@ -21,9 +21,18 @@ import { pptAPI, getBackendBase } from '../services/api';
 import { PPTData } from '../types';
 import { useLocation } from 'react-router-dom';
 import { useResponsive } from '../hooks/useResponsive';
+import { formatFileSize } from '../utils';
 
 const { Title, Paragraph } = Typography;
 const { TextArea } = Input;
+
+// 兼容 Safari：将 "YYYY-MM-DD HH:MM:SS" 转为 ISO 格式再解析
+const formatCreatedAt = (raw: string): string => {
+  if (!raw) return '-';
+  const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T');
+  const dt = new Date(normalized);
+  return Number.isNaN(dt.getTime()) ? raw : dt.toLocaleString('zh-CN');
+};
 
 const PPTPage: React.FC = () => {
   const { isMobile } = useResponsive();
@@ -33,6 +42,13 @@ const PPTPage: React.FC = () => {
   const [pptData, setPptData] = useState<PPTData | null>(null);
   const [generatedFiles, setGeneratedFiles] = useState<Array<{ filename: string; size: number; created_at: string; download_url: string }>>([]);
   const [filesLoading, setFilesLoading] = useState(true);
+  const generateAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      generateAbortRef.current?.abort();
+    };
+  }, []);
 
   // 加载已生成的PPT列表
   const loadGeneratedFiles = () => {
@@ -57,13 +73,25 @@ const PPTPage: React.FC = () => {
   }, [location.state, form]);
 
   const handleGenerate = async (values: any) => {
+    generateAbortRef.current?.abort();
+    const controller = new AbortController();
+    generateAbortRef.current = controller;
+
     setLoading(true);
     try {
-      const response = await pptAPI.generateAndWait({
-        report_content: values.report_content,
-        template: 'default',
-        style: 'professional',
-      });
+      const response = await pptAPI.generateAndWait(
+        {
+          report_content: values.report_content,
+          template: 'default',
+          style: 'professional',
+        },
+        undefined,
+        controller.signal,
+      );
+
+      if (controller.signal.aborted) {
+        return;
+      }
 
       if (response.success && response.data) {
         setPptData(response.data);
@@ -73,8 +101,10 @@ const PPTPage: React.FC = () => {
         message.error(response.error || 'PPT生成失败');
       }
     } catch (error) {
-      message.error('生成PPT时出错，请重试');
-      console.error(error);
+      if (!controller.signal.aborted) {
+        message.error('生成PPT时出错，请重试');
+        console.error(error);
+      }
     } finally {
       setLoading(false);
     }
@@ -170,7 +200,7 @@ const PPTPage: React.FC = () => {
                   size="large"
                   onClick={() => handleDownload(
                     pptData.download_url!,
-                    pptData.pptx_path?.split('/').pop()
+                    pptData.pptx_path?.split(/[/\\]/).pop()
                   )}
                 >
                   下载 PPT
@@ -222,8 +252,8 @@ const PPTPage: React.FC = () => {
                   title={item.filename}
                   description={
                     <Space size="middle">
-                      <span>{(item.size / 1024).toFixed(1)} KB</span>
-                      <span>{new Date(item.created_at).toLocaleString('zh-CN')}</span>
+                      <span>{formatFileSize(item.size)}</span>
+                      <span>{formatCreatedAt(item.created_at)}</span>
                     </Space>
                   }
                 />

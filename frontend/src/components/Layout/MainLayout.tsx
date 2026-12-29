@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Layout, Menu, theme, Typography, Drawer, Button } from 'antd';
 import {
   HomeOutlined,
@@ -10,6 +10,7 @@ import {
   MenuOutlined,
 } from '@ant-design/icons';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useResponsive } from '../../hooks/useResponsive';
 
 const { Header, Content, Sider } = Layout;
 const { Title } = Typography;
@@ -20,23 +21,13 @@ interface MainLayoutProps {
 
 const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   const [collapsed, setCollapsed] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
+  const { isMobile } = useResponsive();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const {
     token: { colorBgContainer, borderRadiusLG },
   } = theme.useToken();
-
-  // 检测是否为移动端
-  useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 768);
-    };
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
-  }, []);
 
   const menuItems = [
     {
@@ -160,6 +151,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
               type="text"
               icon={<MenuOutlined />}
               onClick={() => setDrawerOpen(true)}
+              aria-label="打开导航菜单"
               style={{ marginRight: 12 }}
             />
           )}
