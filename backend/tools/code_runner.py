@@ -11,7 +11,7 @@ from core.tool_registry import Tool
 
 logger = logging.getLogger(__name__)
 
-# 严格导入白名单（仅允许纯计算、文本、日期、JSON 等无副作用标准库）
+# 严格导入白名单（仅允许纯计算、科研绘图/数据分析、文本、日期、JSON 等受限库）
 ALLOWED_MODULES = frozenset({
     "math",
     "cmath",
@@ -35,6 +35,10 @@ ALLOWED_MODULES = frozenset({
     "numbers",
     "textwrap",
     "unicodedata",
+    # 科研数值分析与绘图白名单（文件 IO 属性已由 FORBIDDEN_ATTRIBUTES 封锁）
+    "numpy",
+    "pandas",
+    "matplotlib",
 })
 
 # 禁止的危险内置函数
@@ -57,6 +61,88 @@ FORBIDDEN_BUILTINS = frozenset({
     "type",
     "super",
     "object",
+})
+
+# 禁止的反射、格式化字符串属性越权、系统执行与白名单库文件 IO 属性
+FORBIDDEN_ATTRIBUTES = frozenset({
+    # 格式化字符串属性遍历逃逸（如 "{0.__class__}".format(...)）
+    "format",
+    "format_map",
+    # 反射与栈帧逃逸
+    "mro",
+    "subclasses",
+    "globals",
+    "builtins",
+    "func_globals",
+    "gi_frame",
+    "cr_frame",
+    "ag_frame",
+    "f_globals",
+    "f_locals",
+    "f_builtins",
+    "f_back",
+    # OS / 进程 / 网络
+    "system",
+    "popen",
+    "spawn",
+    "execv",
+    "execve",
+    "fork",
+    "kill",
+    "remove",
+    "unlink",
+    "rmdir",
+    "rename",
+    "chmod",
+    "chown",
+    "socket",
+    "connect",
+    "urlopen",
+    "request",
+    # 白名单科学计算库（numpy/pandas/matplotlib）磁盘文件 IO 属性封锁
+    "open",
+    "read_csv",
+    "to_csv",
+    "read_excel",
+    "to_excel",
+    "read_json",
+    "to_json",
+    "read_pickle",
+    "to_pickle",
+    "read_parquet",
+    "to_parquet",
+    "read_feather",
+    "to_feather",
+    "read_hdf",
+    "to_hdf",
+    "read_sql",
+    "to_sql",
+    "read_table",
+    "read_fwf",
+    "read_html",
+    "read_xml",
+    "read_stata",
+    "read_sas",
+    "read_spss",
+    "read_orc",
+    "read_clipboard",
+    "to_clipboard",
+    "HDFStore",
+    "ExcelFile",
+    "ExcelWriter",
+    "savefig",
+    "imsave",
+    "imread",
+    "load",
+    "save",
+    "savez",
+    "savez_compressed",
+    "loadtxt",
+    "savetxt",
+    "genfromtxt",
+    "fromfile",
+    "tofile",
+    "memmap",
 })
 
 
@@ -88,7 +174,7 @@ class RunCodeTool:
         self.timeout = 30
 
     def _check_ast(self, code: str) -> Optional[str]:
-        """使用 AST 解析进行白名单导入校验与双下划线反射封锁"""
+        """使用 AST 解析进行白名单导入校验、反射/格式化属性封锁与白名单库文件 IO 属性拦截"""
         try:
             tree = ast.parse(code)
         except SyntaxError as e:
@@ -99,13 +185,16 @@ class RunCodeTool:
                 for alias in node.names:
                     top = alias.name.split(".")[0]
                     if top not in ALLOWED_MODULES:
-                        return f"错误: 禁止导入模块 {alias.name}（仅允许纯计算标准库白名单）"
+                        return f"错误: 禁止导入模块 {alias.name}（仅允许受限科学计算白名单）"
             elif isinstance(node, ast.ImportFrom):
                 if node.level and node.level > 0:
                     return "错误: 禁止相对导入"
                 top = (node.module or "").split(".")[0]
                 if top not in ALLOWED_MODULES:
-                    return f"错误: 禁止从模块 {node.module} 导入（仅允许纯计算标准库白名单）"
+                    return f"错误: 禁止从模块 {node.module} 导入（仅允许受限科学计算白名单）"
+                for alias in node.names:
+                    if alias.name == "*" or alias.name.startswith("_") or alias.name in FORBIDDEN_BUILTINS or alias.name in FORBIDDEN_ATTRIBUTES:
+                        return f"错误: 禁止导入受限属性或私有成员 {alias.name}"
             elif isinstance(node, ast.Name):
                 if node.id in FORBIDDEN_BUILTINS:
                     return f"错误: 禁止使用内置标识 {node.id}"
@@ -114,7 +203,9 @@ class RunCodeTool:
             elif isinstance(node, ast.Attribute):
                 if node.attr.startswith("__") and node.attr.endswith("__"):
                     return f"错误: 禁止访问双下划线属性 {node.attr}"
-                if node.attr in FORBIDDEN_BUILTINS:
+                if node.attr.startswith("_"):
+                    return f"错误: 禁止调用受限属性 {node.attr}"
+                if node.attr in FORBIDDEN_BUILTINS or node.attr in FORBIDDEN_ATTRIBUTES:
                     return f"错误: 禁止调用受限属性 {node.attr}"
 
         return None

@@ -119,3 +119,6 @@ skills/last30days/assets/
 backend/services/ppt/templates/**/*.svg
 backend/services/ppt/templates/**/*.png
 backend/services/ppt/templates/**/*.jpg
+
+# External 5x benchmark datasets, archives, reports & local env
+evals/external_benchmarks_5x/

@@ -20,15 +20,17 @@ Agent Reach 搜索服务
 """
 
 import asyncio
+import ipaddress
 import json
 import logging
 import os
 import re
 import shutil
+import socket
 import subprocess
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 from dataclasses import dataclass
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, unquote, urlparse, urlsplit
 import httpx
 
 logger = logging.getLogger(__name__)
@@ -36,26 +38,182 @@ logger = logging.getLogger(__name__)
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-_BLOCKED_SSRF_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1", "169.254.169.254"}
+_BLOCKED_SSRF_HOSTS = {
+    "localhost",
+    "localdomain",
+    "metadata.google.internal",
+    "metadata",
+    "127.0.0.1",
+    "0.0.0.0",
+    "::1",
+    "169.254.169.254",
+}
+_BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".localdomain")
 
 
-def _is_safe_http_url(url: str) -> bool:
-    """仅允许合法公网 http/https URL，拦截危险协议、空白/控制字符及本地回环/云元数据 SSRF"""
+def _parse_ip_loose(host: str) -> Optional[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    """解析标准与 inet_aton 变形 IP 字面量（十进制/十六进制/八进制整数、分节混进制、缩略、IPv6 及 v4-mapped）"""
+    h = host.strip().strip("[]").rstrip(".")
+    if not h:
+        return None
+    # 剥离 IPv6 zone-id（如 fe80::1%eth0）
+    if "%" in h:
+        h = h.split("%", 1)[0]
+    try:
+        ip = ipaddress.ip_address(h)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            return ip.ipv4_mapped
+        return ip
+    except ValueError:
+        pass
+
+    # 单整数 IPv4 字面量（十进制 / 0x 十六进制 / 前导 0 八进制）
+    try:
+        val: Optional[int] = None
+        if re.fullmatch(r"0[xX][0-9a-fA-F]+", h):
+            val = int(h, 16)
+        elif re.fullmatch(r"0[0-7]+", h):
+            val = int(h, 8)
+        elif re.fullmatch(r"[0-9]+", h):
+            val = int(h, 10)
+        if val is not None and 0 <= val <= 0xFFFFFFFF:
+            return ipaddress.IPv4Address(val)
+    except ValueError:
+        return None
+
+    # 点分 2~4 段 inet_aton 变形（各段可独立使用十进制/八进制/十六进制，末段按剩余位宽展开）
+    parts = h.split(".")
+    if 1 < len(parts) <= 4 and all(parts):
+        vals: List[int] = []
+        for part in parts:
+            try:
+                if re.fullmatch(r"0[xX][0-9a-fA-F]+", part):
+                    vals.append(int(part, 16))
+                elif re.fullmatch(r"0[0-7]+", part):
+                    vals.append(int(part, 8))
+                elif re.fullmatch(r"[0-9]+", part):
+                    vals.append(int(part, 10))
+                else:
+                    return None
+            except ValueError:
+                return None
+        if any(v > 255 for v in vals[:-1]):
+            return None
+        last_bits = 8 * (4 - (len(vals) - 1))
+        if vals[-1] >= (1 << last_bits):
+            return None
+        addr = 0
+        for v in vals[:-1]:
+            addr = (addr << 8) | v
+        addr = (addr << last_bits) | vals[-1]
+        return ipaddress.IPv4Address(addr)
+
+    return None
+
+
+def _is_non_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """拒绝所有非公网路由地址（私网/回环/链路本地/保留/多播/未指定）"""
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return bool(
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_multicast
+        or ip.is_unspecified
+        or not ip.is_global
+    )
+
+
+def _is_safe_http_url(
+    url: str,
+    *,
+    dns_resolver: Optional[Callable[[str], List[str]]] = None,
+    redirect_resolver: Optional[Callable[[str], Optional[str]]] = None,
+    resolve_dns: bool = False,
+    max_redirects: int = 5,
+    _depth: int = 0,
+) -> bool:
+    """
+    仅允许合法公网 http/https URL，防 SSRF 纵深校验：
+    - 拦截危险协议、空白/控制字符、userinfo 混淆与反斜杠解析差异
+    - 通过 ipaddress + inet_aton 宽松解析拦截所有非公网 IP 字面量（十进制/十六进制/八进制/IPv4-mapped IPv6/私网/链路本地）
+    - 支持可选 DNS 二次解析复检（防 DNS Rebinding）与重定向逐跳复检
+    """
     if not url or not isinstance(url, str):
         return False
     cleaned = url.strip()
-    if any(ch.isspace() or ord(ch) < 32 for ch in cleaned):
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        return False
+    # 防反斜杠解析器差异（如 https://evil.com\@127.0.0.1）
+    normalized = cleaned.replace("\\", "/")
+    try:
+        parsed = urlsplit(normalized)
+    except ValueError:
+        return False
+
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return False
+    if parsed.username is not None or parsed.password is not None:
+        return False
+
+    raw_host = parsed.hostname
+    if not raw_host:
+        return False
+    host = unquote(raw_host).rstrip(".").lower()
+    if not host:
         return False
     try:
-        parsed = urlparse(cleaned)
-        if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            return False
-        host = (parsed.hostname or "").lower()
-        if not host or host in _BLOCKED_SSRF_HOSTS or host.startswith("127."):
-            return False
-        return True
-    except Exception:
+        host_idna = host.encode("idna").decode("ascii")
+    except (UnicodeError, ValueError):
         return False
+
+    if host_idna in _BLOCKED_SSRF_HOSTS or host_idna.endswith(_BLOCKED_HOST_SUFFIXES):
+        return False
+
+    ip_obj = _parse_ip_loose(host_idna)
+    if ip_obj is not None:
+        return not _is_non_public_ip(ip_obj)
+
+    # DNS 解析复检（支持外部注入 mock resolver 或真实 socket.getaddrinfo，执行两次检测以防御 DNS Rebinding）
+    if dns_resolver is not None or resolve_dns:
+        def _resolve_once(h: str) -> List[str]:
+            if dns_resolver is not None:
+                res = dns_resolver(h)
+                if isinstance(res, str):
+                    return [res]
+                return list(res or [])
+            infos = socket.getaddrinfo(h, parsed.port or (443 if parsed.scheme.lower() == "https" else 80), type=socket.SOCK_STREAM)
+            return [info[4][0] for info in infos if info and info[4]]
+
+        try:
+            ips_first = _resolve_once(host_idna)
+            ips_second = _resolve_once(host_idna)
+        except OSError:
+            return False
+        all_ips = set(ips_first) | set(ips_second)
+        if not all_ips:
+            return False
+        for ip_str in all_ips:
+            rip = _parse_ip_loose(str(ip_str))
+            if rip is None or _is_non_public_ip(rip):
+                return False
+
+    # 重定向逐跳复检
+    if redirect_resolver is not None and _depth < max_redirects:
+        next_url = redirect_resolver(cleaned)
+        if next_url:
+            return _is_safe_http_url(
+                next_url,
+                dns_resolver=dns_resolver,
+                redirect_resolver=redirect_resolver,
+                resolve_dns=resolve_dns,
+                max_redirects=max_redirects,
+                _depth=_depth + 1,
+            )
+
+    return True
 
 
 def _sanitize_date(date_str: Optional[str]) -> Optional[str]:
