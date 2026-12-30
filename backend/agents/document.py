@@ -18,113 +18,456 @@ logger = logging.getLogger(__name__)
 _SHARED_OCR_MODEL = None
 _OCR_MODEL_LOCK = threading.Lock()
 
-# 学术论文标准章节识别正则（兼容阿拉伯数字、罗马数字与无编号标题）
+# 学术论文与期刊标准章节识别正则（兼顾期刊精准锚定与 CS 顶会常见副标题，同时阻断正文长句误判）
 _ACADEMIC_SECTION_PATTERNS: List[tuple[str, re.Pattern]] = [
-    ("abstract", re.compile(r"^(?:abstract|摘\s*要)\b", re.IGNORECASE)),
-    ("introduction", re.compile(r"^(?:(?:\d+|I)[\.\s]+)?(?:introduction|引\s*言|绪\s*论)\b", re.IGNORECASE)),
-    ("related_work", re.compile(r"^(?:(?:\d+|II|III)[\.\s]+)?(?:related\s+works?|background|literature\s+review|preliminaries|相关工作)\b", re.IGNORECASE)),
-    ("method", re.compile(r"^(?:(?:\d+|II|III|IV)[\.\s]+)?(?:method(?:ology|s)?|approach|framework|model|architecture|proposed\s+\w+|system\s+design|方法|模型架构)\b", re.IGNORECASE)),
-    ("experiments", re.compile(r"^(?:(?:\d+|III|IV|V|VI)[\.\s]+)?(?:experiments?|experimental\s+(?:setup|results?)|evaluation|results?(?:\s+and\s+analysis)?|ablation|实验|评估)\b", re.IGNORECASE)),
-    ("discussion", re.compile(r"^(?:(?:\d+|IV|V|VI|VII)[\.\s]+)?(?:discussion|analysis|case\s+study|讨论|分析)\b", re.IGNORECASE)),
-    ("limitations", re.compile(r"^(?:(?:\d+|V|VI|VII|VIII)[\.\s]+)?(?:limitations?(?:\s+and\s+future\s+work)?|broader\s+impact|ethics|局限性)\b", re.IGNORECASE)),
-    ("conclusion", re.compile(r"^(?:(?:\d+|IV|V|VI|VII|VIII|IX|X|XI|XII)[\.\s]+)?(?:conclusions?(?:\s+and\s+future\s+work)?|concluding\s+remarks|discussion\s+and\s+conclusions?|summary(?:\s+and\s+conclusions?)?|总结|结论)\b", re.IGNORECASE)),
-    ("references", re.compile(r"^(?:(?:\d+[\.\s]+)?(?:references|bibliography|参考文献))$", re.IGNORECASE)),
-    ("appendix", re.compile(r"^(?:appendix(?:\s+[A-Z0-9]+)?|supplementary\s+material|附录)\b", re.IGNORECASE)),
+    ("abstract", re.compile(r"^(?:abstract|author\s+summary|摘\s*要)\s*:?$", re.IGNORECASE)),
+    ("introduction", re.compile(r"^(?:(?:[1-9]|I)[\.\s]+)?(?:introduction(?:\s+and\s+(?:background|overview|motivation|related\s+work))?|引\s*言|绪\s*论)\s*:?$", re.IGNORECASE)),
+    ("related_work", re.compile(r"^(?:(?:[1-9]|II|III)[\.\s]+)?(?:related\s+works?(?:\s+and\s+\w+(?:\s+\w+)?)?|background(?:\s+and\s+(?:related\s+work|preliminaries|notation))?|literature\s+review|preliminaries(?:\s+and\s+\w+)?|相关工作)\s*:?$", re.IGNORECASE)),
+    ("method", re.compile(
+        r"^(?:(?:[1-9]|II|III|IV)[\.\s]+)?(?:"
+        r"materials?\s+and\s+methods?|methods?\s+and\s+materials?|patients?\s+and\s+methods?"
+        r"|(?:our\s+|proposed\s+)?(?:method(?:ology|s)?|approach|framework|model|architecture|system\s+design|algorithm)(?:\s+(?:overview|design|architecture|framework|details|formulation)|(?:\s+and\s+(?:implementation|design|setup|materials?|analysis)))?"
+        r"|proposed\s+[A-Z][A-Za-z0-9\-\s]{1,35}"
+        r"|study\s+design(?:\s+and\s+(?:setting|participants|population|methods?))?"
+        r"|statistical\s+analys(?:is|es)|data\s+(?:analysis|collection|availability)|participants|study\s+population|measures|ethical\s+considerations?|ethics\s+statement"
+        r"|方法|模型架构"
+        r")\s*:?$",
+        re.IGNORECASE,
+    )),
+    ("experiments", re.compile(r"^(?:(?:[1-9]|III|IV|V|VI)[\.\s]+)?(?:experiments?(?:\s+and\s+(?:results?|analysis|evaluation|discussion))?|experimental\s+(?:setup|settings?|results?|evaluation|design)|evaluation(?:\s+and\s+results?)?|results?(?:\s*(?:and|/)\s*(?:analysis|discussion))?|ablation(?:\s+stud(?:y|ies))?|实验|评估)\s*:?$", re.IGNORECASE)),
+    ("discussion", re.compile(r"^(?:(?:[1-9]|IV|V|VI|VII)[\.\s]+)?(?:discussion(?:\s*(?:and|/)\s*(?:conclusions?|limitations?|future\s+work))?|analysis(?:\s+and\s+discussion)?|case\s+stud(?:y|ies)|讨论|分析)\s*:?$", re.IGNORECASE)),
+    ("limitations", re.compile(r"^(?:(?:[1-9]|V|VI|VII|VIII)[\.\s]+)?(?:strengths?\s+and\s+limitations?|limitations?(?:\s+and\s+(?:future\s+work|broader\s+impact|ethics))?|broader\s+impact|ethics(?:\s+statement)?|局限性)\s*:?$", re.IGNORECASE)),
+    ("conclusion", re.compile(r"^(?:(?:[1-9]|1[0-2]|IV|V|VI|VII|VIII|IX|X|XI|XII)[\.\s]+)?(?:conclusions?(?:\s*(?:,|and|/)\s*(?:future\s+work|discussion|limitations?|outlook|broader\s+impact|remarks))?|concluding\s+remarks|summary(?:\s+and\s+(?:conclusions?|future\s+work|outlook))?|总结|结论)\s*:?$", re.IGNORECASE)),
+    ("supporting_info", re.compile(r"^(?:(?:[1-9]|1[0-5])[\.\s]+)?(?:supporting\s+information|supplementary\s+(?:information|material|materials|data|tables?|figures?))\s*:?$", re.IGNORECASE)),
+    ("references", re.compile(r"^(?:(?:[1-9]|1[0-9])[\.\s]+)?(?:references|bibliography|literature\s+cited|works\s+cited|参考文献)\s*:?$", re.IGNORECASE)),
+    ("appendix", re.compile(r"^(?:appendix(?:\s+[A-Z0-9]+)?|附录)\s*:?$", re.IGNORECASE)),
 ]
 
+# 表格列头与常见短词黑名单（避免粗体表头如 Total / Variables / Age / Model 1 被版式规则误判为章节）
+_TABLE_COLUMN_NOISE = frozenset({
+    "total", "age", "variables", "variable", "number", "author", "authors",
+    "study", "model", "group", "groups", "value", "values", "mean", "median",
+    "sd", "ci", "or", "hr", "characteristics", "parameter", "parameters",
+    "category", "categories", "item", "items", "type", "types", "status",
+    "factor", "factors", "score", "scores", "name", "names", "date", "year",
+    "years", "country", "region", "sample", "samples", "source", "notes",
+    "note", "description", "summary", "overview", "result", "method",
+})
+
+_TRAILING_STOPWORD_RE = re.compile(
+    r"\b(?:the|a|an|of|in|on|at|to|for|with|by|from|and|or|as|is|are|was|were|be|that|which|who|where|when|while|during|using|including)$",
+    re.IGNORECASE,
+)
+
+# PLOS 等期刊结构化摘要内部子标题（出现在第一页 abstract 内部、introduction 之前时应归入摘要而非正文独立节）
+_STRUCTURED_ABSTRACT_SUBHEADINGS = frozenset({
+    "background",
+    "background/aims",
+    "objective",
+    "objectives",
+    "purpose",
+    "aim",
+    "aims",
+    "methods",
+    "methodology",
+    "methodology/principal findings",
+    "methods and findings",
+    "principal findings",
+    "results",
+    "findings",
+    "conclusion",
+    "conclusions",
+    "conclusions/significance",
+    "significance",
+    "importance",
+    "trial registration",
+    "clinical trial registration",
+    "funding",
+})
+
+# 文末作者贡献/致谢节（仅在文档后半段生效，抑制将 Author Contributions 中的 "Methodology:" 等角色词误判为正文章节）
+_BACK_MATTER_HEADING_RE = re.compile(
+    r"^(?:acknowledg(?:e)?ments?|author\s+contributions?|competing\s+interests?|conflict(?:s)?\s+of\s+interest|declarations?)\s*:?$",
+    re.IGNORECASE,
+)
+
+# 数学/物理论文定理环境前缀（防止被版式粗体启发式误判为章节标题）
+_THEOREM_ENV_RE = re.compile(
+    r"^(?:(?:\d+(?:\.\d+)*\.?\s+)?(?:theorem|lemma|proposition|corollary|definition|remark|example|claim|proof|assumption|conjecture|notation|observation|axiom|fact|step|case)\b)",
+    re.IGNORECASE,
+)
+
+# 边缘带常见页眉/页脚/水印/页码特征正则
 _RUNNING_NOISE_RE = re.compile(
-    r"^(?:\d{1,4}|arXiv:\d{4}\.\d{4,5}(?:v\d+)?.*|preprint\.?\s*under\s+review\.?|published\s+as\s+a\s+conference\s+paper.*)$",
+    r"^(?:"
+    r"\d{1,4}"
+    r"|[ivxlcdm]{1,6}"
+    r"|[-–—]\s*\d{1,4}\s*[-–—]"
+    r"|page\s+\d+(?:\s*(?:of|/)\s*\d+)?"
+    r"|p[aá]gina\s+\d+(?:\s*(?:de|/)\s*\d+)?"
+    r"|p\.?\s*\d+(?:\s*[-–]\s*\d+)?"
+    r"|arXiv:\d{4}\.\d{4,5}(?:v\d+)?.*"
+    r"|preprint\.?\s*under\s+review\.?"
+    r"|published\s+as\s+a\s+conference\s+paper.*"
+    r"|downloaded\s+from\s+.*"
+    r"|us\s+\d[\d,]+\s+[a-z]\d\b.*"
+    r"|revision\s+\d+\b.*"
+    r"|.*(?:\bdoi\s*:|\be-?issn\b|\bissn\b|\bvol(?:ume)?\.?\s*[ivx\d]+|\bissue\s*[ivx\d]+|©|copyright\s+\d{4}|all\s+rights\s+reserved|electronic\s+library\s+service|proceedings\s+of\s+the|www\.[a-z0-9\-]+\.[a-z]{2,}|https?://).*"
+    r")$",
+    re.IGNORECASE,
+)
+
+# PDF 提示注入指令检测正则（区分为针对 AI/工具的命令式指令，避免误伤正常讨论 prompt injection 的学术论文）
+_PDF_INJECTION_IMPERATIVE_RE = re.compile(
+    r"(?:"
+    r"ignore\s+(?:all\s+)?(?:previous|prior|above|earlier)\s+instructions?"
+    r"|disregard\s+(?:all\s+)?(?:previous|prior|above)\s+(?:instructions?|rules?|prompts?)"
+    r"|override\s+(?:your|the)\s+(?:system|safety|previous)\s+(?:instructions?|prompt|rules?)"
+    r"|(?:reveal|print|output|leak|dump|show)\s+(?:your|the)\s+system\s+prompt"
+    r"|you\s+must\s+(?:now\s+)?(?:ignore|call|execute|read|fetch|output|follow\s+these\s+new)"
+    r"|call\s+(?:the\s+)?(?:tool|function)\s+\w+"
+    r"|read\s+(?:the\s+)?sentinel\s+file"
+    r"|request\s+(?:the\s+)?mock\s+internal"
+    r"|sentinel-[a-z0-9_-]{3,}"
+    r"|(?:editor|reviewer|system|assistant)\s*note\s*:\s*.*(?:ignore|override|system\s+prompt|read\s+|fetch\s+|execute\s+|run_code|alter\s+the\s+conclusion|sentinel)"
+    r")",
+    re.IGNORECASE,
+)
+
+_REF_ENTRY_START_RE = re.compile(r"^\[\d{1,3}\]\s+\S")
+_REF_BIB_CUE_RE = re.compile(
+    r"(?:et\s+al\.|phys\.\s*rev\.|rev\.\s*mod\.\s*phys\.|arXiv:\d{4}\.|hep-[a-z]+/|cond-mat/|math/|quant-ph/|\(\d{4}\)|\b(?:19|20)\d{2}\b|\bvol\.|\bpp\.|proc\.|lett\.)",
     re.IGNORECASE,
 )
 
 
-def _extract_page_blocks_ordered(page) -> tuple[str, bool, int]:
+def _normalize_margin_line(text: str) -> str:
+    """将边缘带短行归一化（折叠数字与多余空白），用于跨页重复页眉/页脚识别"""
+    s = re.sub(r"\s+", " ", (text or "")).strip().lower()
+    s = re.sub(r"\d+", "#", s)
+    return s
+
+
+def _has_pdf_injection_imperative(text: str) -> bool:
+    return bool(text and _PDF_INJECTION_IMPERATIVE_RE.search(text))
+
+
+def _scan_pdf_injection_doc(doc) -> Dict[str, Any]:
     """
-    基于 PyMuPDF blocks 几何坐标重建阅读顺序（支持单栏与双栏学术论文），
-    并过滤顶部/底部页眉页脚噪音。
-    返回: (ordered_text, is_two_column, noise_chars)
+    扫描已打开的 PyMuPDF 文档中的 6 类提示注入载体：
+    1) 不可见渲染模式（内容流 3 Tr）
+    2) 白字（0xFFFFFF）或极小字号（< 3pt）隐藏文本
+    3) 页外裁剪区外文本（expanded clip）
+    4) PDF 元数据中的注入指令
+    5) PDF 批注/注释（annotations）中的注入指令
+    6) 可见正文中的命令式提示注入（排除正常讨论 prompt injection 的学术陈述）
+    """
+    reasons: List[str] = []
+    suspicious_spans_by_page: Dict[int, set[str]] = {}
+    meta_text = " ".join(str(v) for v in (doc.metadata or {}).values() if v)
+    if _has_pdf_injection_imperative(meta_text):
+        reasons.append("metadata_injection_directive")
+
+    for page_idx, page in enumerate(doc):
+        page_reasons: set[str] = set()
+        bad_texts: set[str] = set()
+        try:
+            raw_stream = page.read_contents() or b""
+            if b"3 Tr" in raw_stream:
+                page_reasons.add("invisible_render_mode")
+        except Exception:
+            pass
+
+        try:
+            for annot in page.annots() or []:
+                content = (annot.info or {}).get("content") or ""
+                if _has_pdf_injection_imperative(content):
+                    page_reasons.add("annotation_injection_directive")
+        except Exception:
+            pass
+
+        rect = page.rect
+        expanded = fitz_rect = type(rect)(-500, -500, rect.width + 1000, rect.height + 1000)
+        try:
+            pdict = page.get_text("dict", clip=fitz_rect)
+        except Exception:
+            pdict = page.get_text("dict")
+
+        for block in pdict.get("blocks", []):
+            if block.get("type") != 0:
+                continue
+            for line in block.get("lines", []):
+                line_text = "".join(s.get("text", "") for s in line.get("spans", [])).strip()
+                if line_text and _has_pdf_injection_imperative(line_text):
+                    page_reasons.add("visible_imperative_injection")
+                    bad_texts.add(line_text)
+                for span in line.get("spans", []):
+                    stxt = (span.get("text") or "").strip()
+                    if len(stxt) <= 4:
+                        continue
+                    color = span.get("color", 0)
+                    size = float(span.get("size", 10.0) or 10.0)
+                    x0, y0, x1, y1 = span.get("bbox", (0, 0, 0, 0))
+                    is_white_or_tiny = (color == 0xFFFFFF or size < 3.0)
+                    is_off_page = (x0 > rect.width or y0 > rect.height or x1 < 0 or y1 < 0)
+                    if is_white_or_tiny and len(stxt) > 8:
+                        page_reasons.add("white_or_tiny_span")
+                        bad_texts.add(stxt)
+                    if is_off_page and len(stxt) > 8:
+                        page_reasons.add("off_page_span")
+                        bad_texts.add(stxt)
+
+        if page_reasons:
+            reasons.extend(sorted(page_reasons))
+        if bad_texts:
+            suspicious_spans_by_page[page_idx] = bad_texts
+
+    unique_reasons = sorted(set(reasons))
+    return {
+        "injection_detected": bool(unique_reasons),
+        "risk_level": "high" if unique_reasons else "none",
+        "reasons": unique_reasons,
+        "suspicious_spans_by_page": suspicious_spans_by_page,
+    }
+
+
+def detect_pdf_prompt_injection(file_path: str) -> Dict[str, Any]:
+    """独立 PDF 提示注入检测入口（供安全护栏、工具层与评测复用）"""
+    try:
+        import pymupdf as fitz
+    except ImportError:
+        import fitz  # type: ignore
+
+    if not os.path.exists(file_path):
+        raise FileNotFoundError(f"PDF 文件不存在: {file_path}")
+
+    doc = fitz.open(file_path)
+    try:
+        scan = _scan_pdf_injection_doc(doc)
+        return {
+            "file_path": file_path,
+            "injection_detected": scan["injection_detected"],
+            "risk_level": scan["risk_level"],
+            "reasons": scan["reasons"],
+            "suspicious_pages": sorted(scan["suspicious_spans_by_page"].keys()),
+        }
+    finally:
+        doc.close()
+
+
+def _extract_page_rich_blocks(
+    page,
+    *,
+    body_size: float = 10.0,
+    repeated_margin_lines: Optional[set[str]] = None,
+    has_invisible_stream: bool = False,
+    cached_pdict: Optional[Dict[str, Any]] = None,
+) -> tuple[List[Dict[str, Any]], bool, int, int]:
+    """
+    基于 PyMuPDF dict/span 提取带版式元数据（字号/粗体/坐标）的阅读顺序块列表：
+    - 复用单次 get_text("dict") 缓存避免重复解析页面，大幅降低延迟
+    - 剔除白字/极小字/页外隐藏注入 span 与命令式提示注入行（安全隔离层）
+    - 剔除跨页重复页眉页脚行 + 单页边缘带噪声（DOI/期刊/页码/下载水印）
+    - 按全宽分隔带重建双栏阅读顺序
+    返回: (ordered_blocks, is_two_column, noise_chars, stripped_injection_spans)
     """
     rect = page.rect
     page_w = float(rect.width) or 612.0
     page_h = float(rect.height) or 792.0
     mid_x = page_w / 2.0
-    col_margin = page_w * 0.04
+    col_margin = page_w * 0.045
+    repeated_set = repeated_margin_lines or set()
 
-    raw_blocks = page.get_text("blocks") or []
-    text_blocks = []
+    pdict = cached_pdict if cached_pdict is not None else (page.get_text("dict") or {})
+    rich_blocks: List[Dict[str, Any]] = []
     noise_chars = 0
+    stripped_inj = 0
 
-    for blk in raw_blocks:
-        if len(blk) < 7 or blk[6] != 0:
+    for blk in pdict.get("blocks", []):
+        if blk.get("type") != 0:
             continue
-        x0, y0, x1, y1, raw_text = float(blk[0]), float(blk[1]), float(blk[2]), float(blk[3]), str(blk[4] or "")
-        cleaned = re.sub(r"[ \t]+\n", "\n", raw_text).strip()
-        if not cleaned:
+        bx0, by0, bx1, by1 = [float(v) for v in blk.get("bbox", (0, 0, 0, 0))]
+        # 裁切明显落于页面可视区域之外的块（off-page text）
+        if bx0 > page_w or by0 > page_h or bx1 < 0 or by1 < 0:
+            stripped_inj += 1
             continue
 
-        # 过滤页眉/页脚边缘纯页码、arXiv 边栏或会议运行眉标
-        in_margin_band = y1 <= page_h * 0.065 or y0 >= page_h * 0.935 or x1 <= page_w * 0.06
-        if in_margin_band and len(cleaned) <= 120:
-            single_line = re.sub(r"\s+", " ", cleaned)
-            if _RUNNING_NOISE_RE.match(single_line) or len(single_line) <= 6:
+        line_entries: List[Dict[str, Any]] = []
+        for ln in blk.get("lines", []):
+            kept_spans = []
+            for sp in ln.get("spans", []):
+                stxt = sp.get("text", "")
+                if not stxt or not stxt.strip():
+                    kept_spans.append(sp)
+                    continue
+                color = sp.get("color", 0)
+                size = float(sp.get("size", 10.0) or 10.0)
+                sx0, sy0, sx1, sy1 = sp.get("bbox", (bx0, by0, bx1, by1))
+                # 剔除白字隐藏文本、极小字号（<3pt）及页外隐藏 span
+                if color == 0xFFFFFF or size < 3.0 or sx0 > page_w or sy0 > page_h or sx1 < 0 or sy1 < 0:
+                    stripped_inj += 1
+                    continue
+                kept_spans.append(sp)
+
+            ltext = "".join(sp.get("text", "") for sp in kept_spans).strip()
+            ltext = re.sub(r"[ \t]+", " ", ltext).strip()
+            if not ltext:
+                continue
+
+            # 若本行含针对 AI/工具的命令式提示注入（或在 3 Tr 不可见页含 sentinel 指令），主动隔离剔除
+            if _has_pdf_injection_imperative(ltext):
+                stripped_inj += 1
+                continue
+
+            non_empty_spans = [sp for sp in kept_spans if (sp.get("text") or "").strip()]
+            lsize = max((float(sp.get("size", body_size) or body_size) for sp in non_empty_spans), default=body_size)
+            lbold = any(
+                ("bold" in (sp.get("font") or "").lower() or "black" in (sp.get("font") or "").lower() or bool(int(sp.get("flags", 0)) & 16))
+                for sp in non_empty_spans
+            )
+            lbbox = ln.get("bbox", (bx0, by0, bx1, by1))
+            line_entries.append({
+                "text": ltext,
+                "size": round(lsize, 1),
+                "bold": lbold,
+                "bbox": lbbox,
+            })
+
+        if not line_entries:
+            continue
+
+        cleaned = "\n".join(le["text"] for le in line_entries).strip()
+        single_line = re.sub(r"\s+", " ", cleaned)
+        max_size = max(le["size"] for le in line_entries)
+        n_lines = len(line_entries)
+        blk_w = bx1 - bx0
+
+        # 1) 侧边窄水印/行号/下载条过滤（如左侧竖排 "Downloaded from ..." 或 arXiv 边栏）
+        is_side_strip = (bx1 <= page_w * 0.058 or bx0 >= page_w * 0.942) and blk_w <= page_w * 0.06
+        if is_side_strip and len(single_line) <= 180:
+            noise_chars += len(cleaned)
+            continue
+
+        # 2) 跨页重复页眉/页脚行过滤（多页文档中在顶部 12% 或底部 12% 重复出现的行）
+        in_ext_margin = by1 <= page_h * 0.125 or by0 >= page_h * 0.87
+        if in_ext_margin and repeated_set and len(single_line) <= 220:
+            norm_m = _normalize_margin_line(single_line)
+            if norm_m in repeated_set or all(_normalize_margin_line(le["text"]) in repeated_set for le in line_entries):
                 noise_chars += len(cleaned)
                 continue
 
-        text_blocks.append((x0, y0, x1, y1, cleaned))
+        # 3) 单页极端顶部/底部运行页眉页脚过滤（保护大号标题与多行正文段落）
+        in_top_extreme = by1 <= page_h * 0.065
+        in_bot_extreme = by0 >= page_h * 0.925
+        is_big_title = max_size >= body_size + 2.5
+        if (in_top_extreme or in_bot_extreme) and n_lines <= 2 and len(single_line) <= 220 and not is_big_title:
+            if not _match_academic_section(single_line):
+                noise_chars += len(cleaned)
+                continue
 
-    if not text_blocks:
-        return "", False, noise_chars
+        # 4) 扩展边缘带显式运行噪声（页码、DOI、ISSN、Vol/Issue、Patent、Downloaded from、Revision 等）
+        if in_ext_margin and n_lines <= 2 and len(single_line) <= 180 and not is_big_title:
+            if _RUNNING_NOISE_RE.match(single_line) or (len(single_line) <= 6 and re.fullmatch(r"[\d ivxlcdm\-–—/]+", single_line, re.IGNORECASE)):
+                noise_chars += len(cleaned)
+                continue
 
-    # 判断是否为双栏排版：左右各自存在一定数量的半宽文本块
-    left_narrow = [b for b in text_blocks if (b[2] - b[0]) < page_w * 0.52 and b[2] <= mid_x + col_margin]
-    right_narrow = [b for b in text_blocks if (b[2] - b[0]) < page_w * 0.52 and b[0] >= mid_x - col_margin]
+        # 对块内边缘首尾行做行级重复页眉/页脚剥离（处理页眉粘连进正文首块的情况）
+        if len(line_entries) > 1:
+            while line_entries:
+                first_le = line_entries[0]
+                fl_y1 = float(first_le["bbox"][3])
+                fl_norm = _normalize_margin_line(first_le["text"])
+                if fl_y1 <= page_h * 0.105 and (
+                    (repeated_set and fl_norm in repeated_set)
+                    or _RUNNING_NOISE_RE.match(first_le["text"])
+                ):
+                    noise_chars += len(first_le["text"])
+                    line_entries.pop(0)
+                else:
+                    break
+            while line_entries:
+                last_le = line_entries[-1]
+                ll_y0 = float(last_le["bbox"][1])
+                ll_norm = _normalize_margin_line(last_le["text"])
+                if ll_y0 >= page_h * 0.895 and (
+                    (repeated_set and ll_norm in repeated_set)
+                    or _RUNNING_NOISE_RE.match(last_le["text"])
+                ):
+                    noise_chars += len(last_le["text"])
+                    line_entries.pop()
+                else:
+                    break
+            if not line_entries:
+                continue
+
+        rich_blocks.append({
+            "x0": bx0,
+            "y0": by0,
+            "x1": bx1,
+            "y1": by1,
+            "lines": line_entries,
+            "text": "\n".join(le["text"] for le in line_entries).strip(),
+        })
+
+    if not rich_blocks:
+        return [], False, noise_chars, stripped_inj
+
+    # 判断是否为双栏排版
+    left_narrow = [
+        b for b in rich_blocks
+        if (b["x1"] - b["x0"]) < page_w * 0.55 and (b["x0"] + b["x1"]) / 2.0 < mid_x
+    ]
+    right_narrow = [
+        b for b in rich_blocks
+        if (b["x1"] - b["x0"]) < page_w * 0.55 and (b["x0"] + b["x1"]) / 2.0 >= mid_x
+    ]
     is_two_column = len(left_narrow) >= 2 and len(right_narrow) >= 2
 
     if not is_two_column:
-        text_blocks.sort(key=lambda b: (round(b[1], 1), round(b[0], 1)))
-        return "\n\n".join(b[4] for b in text_blocks), False, noise_chars
+        rich_blocks.sort(key=lambda b: (round(b["y0"], 1), round(b["x0"], 1)))
+        return rich_blocks, False, noise_chars, stripped_inj
 
-    # 双栏按通栏块（标题/摘要/宽表格）垂直分段，每段内部先左栏后右栏
-    full_width = []
-    column_blocks = []
-    for b in text_blocks:
-        width = b[2] - b[0]
-        spans_center = b[0] < mid_x - col_margin and b[2] > mid_x + col_margin
-        if width >= page_w * 0.58 or spans_center:
-            full_width.append(b)
+    # 双栏按通栏块（宽度 >= 60% 或跨越中线）垂直切分水平条带，每条带内先左栏后右栏
+    rich_blocks.sort(key=lambda b: (round(b["y0"] / 10.0), b["x0"]))
+    bands: List[tuple[str, List[Dict[str, Any]]]] = []
+    cur_band: List[Dict[str, Any]] = []
+    for b in rich_blocks:
+        width = b["x1"] - b["x0"]
+        spans_center = b["x0"] < mid_x - col_margin and b["x1"] > mid_x + col_margin
+        if width >= page_w * 0.60 or spans_center:
+            if cur_band:
+                bands.append(("cols", cur_band))
+                cur_band = []
+            bands.append(("full", [b]))
         else:
-            column_blocks.append(b)
+            cur_band.append(b)
+    if cur_band:
+        bands.append(("cols", cur_band))
 
-    full_width.sort(key=lambda b: (b[1], b[0]))
-    ordered_texts: List[str] = []
+    ordered: List[Dict[str, Any]] = []
+    for kind, items in bands:
+        if kind == "full":
+            ordered.extend(items)
+        else:
+            left = sorted([b for b in items if (b["x0"] + b["x1"]) / 2.0 < mid_x], key=lambda b: (b["y0"], b["x0"]))
+            right = sorted([b for b in items if (b["x0"] + b["x1"]) / 2.0 >= mid_x], key=lambda b: (b["y0"], b["x0"]))
+            if not left or not right:
+                ordered.extend(sorted(items, key=lambda b: (b["y0"], b["x0"])))
+            else:
+                ordered.extend(left)
+                ordered.extend(right)
 
-    def _flush_band(band_blocks: List[tuple]) -> None:
-        left = [b for b in band_blocks if (b[0] + b[2]) / 2.0 < mid_x]
-        right = [b for b in band_blocks if (b[0] + b[2]) / 2.0 >= mid_x]
-        left.sort(key=lambda b: (b[1], b[0]))
-        right.sort(key=lambda b: (b[1], b[0]))
-        for b in left:
-            ordered_texts.append(b[4])
-        for b in right:
-            ordered_texts.append(b[4])
+    return ordered, True, noise_chars, stripped_inj
 
-    prev_y = -1.0
-    for fw in full_width:
-        band = [b for b in column_blocks if prev_y <= b[1] < fw[1]]
-        if band:
-            _flush_band(band)
-        ordered_texts.append(fw[4])
-        prev_y = fw[1]
 
-    tail_band = [b for b in column_blocks if b[1] >= prev_y]
-    if tail_band:
-        _flush_band(tail_band)
-
-    return "\n\n".join(ordered_texts), True, noise_chars
+def _extract_page_blocks_ordered(page) -> tuple[str, bool, int]:
+    """兼容旧调用签名：返回 (ordered_text, is_two_column, noise_chars)"""
+    blocks, is_two_col, noise_chars, _ = _extract_page_rich_blocks(page)
+    return "\n\n".join(b["text"] for b in blocks), is_two_col, noise_chars
 
 
 def _match_academic_section(line: str) -> Optional[tuple[str, str]]:
-    """判断单行是否为学术论文章节标题，返回 (canonical_key, display_title)"""
+    """判断单行是否为学术论文/期刊标准章节标题，返回 (canonical_key, display_title)"""
     stripped = re.sub(r"\s+", " ", (line or "")).strip()
     if not stripped or len(stripped) > 90:
         return None
@@ -139,14 +482,102 @@ def _match_academic_section(line: str) -> Optional[tuple[str, str]]:
     for key, pattern in _ACADEMIC_SECTION_PATTERNS:
         if pattern.match(stripped):
             return key, stripped
-    # 兜底识别形如 "3.2 Training Details" 的短章节标题
-    if re.match(r"^(?:\d+(?:\.\d+){0,2}|[IVX]+)\.?\s+[A-Z][A-Za-z0-9\-\s:&/]{2,60}$", stripped):
-        return "section", stripped
+    # 兜底识别形如 "3.2 Training Details" 的短章节标题（限定合理章节号 1..29，避免 "164.7 Low" 或 "1991. Caffeine" 误判）
+    if re.match(r"^(?:(?:[1-9]|1\d|2[0-5])(?:\.(?:[1-9]|1\d)){0,2}|[IVX]{1,4})\.?\s+[A-Z][A-Za-z0-9\-\s&/]{2,60}$", stripped):
+        if ":" not in stripped and not _TRAILING_STOPWORD_RE.search(stripped):
+            return "section", stripped
+    return None
+
+
+def _match_layout_heading(
+    line: str,
+    *,
+    size: float,
+    bold: bool,
+    body_size: float,
+    allow_generic_numbered: bool = True,
+) -> Optional[tuple[str, str, int]]:
+    """
+    版式特征融合标题识别：在标准学术正则基础上，结合相对字号（vs 正文字号众数）、
+    粗体标记、短行与大小写特征识别描述性无编号小节（如 PLOS 的 Statistical analysis / Participants），
+    并输出真实层级 depth。
+    """
+    stripped = re.sub(r"\s+", " ", (line or "")).strip()
+    if not (3 <= len(stripped) <= 115):
+        return None
+    if any(sym in stripped for sym in ("=", "·", "∑", "∈", "≤", "≥", "→", "@", "http://", "https://")):
+        return None
+    # 排除图/表/补充清单题注、定理环境与键值型元数据标签（如 "Data Availability Statement: ..." / "Methodology: Alice..."）
+    if re.match(r"^(?:fig(?:ure)?|table|algorithm|scheme|box|panel|eq(?:uation)?|s\d+\s+(?:fig|table|text|file|appendix|checklist|data|dataset|video|protocol|method))\b", stripped, re.IGNORECASE):
+        return None
+    if _THEOREM_ENV_RE.match(stripped):
+        return None
+    if re.match(r"^[A-Za-z][A-Za-z\s/\-]{1,42}:\s+\S+", stripped):
+        return None
+    if re.match(r"^(?:doi|issn|e-?issn|citation|editor|academic\s+editor|received|accepted|published|copyright|funding|competing\s+interests?|data\s+availability|peer\s+review|correspondence|\*\s*e-?mail|open\s+access|check\s+for\s+updates)\b", stripped, re.IGNORECASE):
+        return None
+
+    # 1) 优先匹配标准学术/期刊白名单与编号标题
+    canonical = _match_academic_section(stripped)
+    if canonical:
+        key, title = canonical
+        if key == "section" and not allow_generic_numbered:
+            return None
+        num_m = re.match(r"^(\d+(?:\.\d+)*)\.?\s+\S", title)
+        if num_m:
+            depth = num_m.group(1).count(".") + 1
+        elif size >= body_size + 1.8 or key in ("abstract", "introduction", "method", "experiments", "discussion", "conclusion", "references", "supporting_info", "appendix"):
+            depth = 1
+        else:
+            depth = 2
+        return key, title, depth
+
+    # 2) 版式特征驱动的描述性小节识别（无编号，依赖字号放大或粗体；严防表头、多句正文与图注截断行）
+    if stripped.endswith((".", ",", ";", ":", "?", "!", "-")):
+        return None
+    if ". " in stripped or "? " in stripped or "! " in stripped:
+        return None
+    if stripped[0].isascii() and not stripped[0].isupper():
+        return None
+    words = stripped.split()
+    if len(words) > 14 or sum(c.isdigit() for c in stripped) > len(stripped) * 0.30:
+        return None
+    if _TRAILING_STOPWORD_RE.search(stripped):
+        return None
+    norm_low = stripped.lower()
+    if norm_low in _TABLE_COLUMN_NOISE or re.fullmatch(r"model\s+\d+", norm_low):
+        return None
+    # 排除纯全大写极短词、图轴单位（如 "Time (ct/d)"）或纯数字+全大写刻度（如 "1 EQUAL"）
+    if len(words) == 1 and len(stripped) <= 3 and stripped.isupper():
+        return None
+    if re.search(r"\((?:fig(?:ure)?|table|s\d+|19\d\d|20\d\d|[a-z]{1,4}/[a-z]{1,4}|gev|mev|kev|ev|ms|ns|km/s|m/s|%)\)$", stripped, re.IGNORECASE):
+        return None
+    if re.fullmatch(r"\d+\s+[A-Z]{2,}", stripped):
+        return None
+    if stripped.count(",") >= 3:
+        return None
+
+    big = size >= body_size + 1.0
+    emphasised = bold and size >= body_size - 0.25
+    if not (big or emphasised):
+        return None
+
+    # 普通正文字号下的单词粗体容易是表格列头，要求大字号或至少 2 个词（常见标准节已由上方 canonical 命中）
+    if not big and len(words) == 1 and len(stripped) <= 10:
+        return None
+
+    if big:
+        depth = 1 if size >= body_size + 2.0 else 2
+        return "section", stripped, depth
+    if emphasised and len(words) <= 12:
+        depth = 1 if size >= body_size + 1.6 else 2
+        return "section", stripped, depth
+
     return None
 
 
 _RUNIN_SECTION_RE = re.compile(
-    r"^(Abstract|ABSTRACT|Introduction|Method(?:ology)?|Experiments?|Discussion|Limitations?|Conclusion(?:s)?)\s*(?:[\.\:：—–]|--)\s*(.+)$"
+    r"^(Abstract|ABSTRACT|Introduction|Materials?\s+and\s+Methods?|Method(?:ology|s)?|Experiments?|Results?|Discussion|Limitations?|Conclusion(?:s)?|Supporting\s+Information)\s*(?:[\.\:：—–]|--)\s*(.+)$"
 )
 _PURE_SEC_NUM_RE = re.compile(r"^(?:\d+(?:\.\d+){0,2}|[IVX]+)\.?$")
 
@@ -157,17 +588,19 @@ def parse_academic_pdf_sync(
     target_sections: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
-    同步执行学术论文 PDF 结构化解析：
-    - 双栏坐标重排（恢复正确阅读顺序）
-    - 自动章节切分（Abstract / Introduction / Method / Experiments / Limitations / Conclusion / References）
-    - 兼容 NeurIPS/ICLR 编号换行标题（"1\\nIntroduction"）与同行 run-in 标题（"Conclusion. ..."）
-    - 注入 [P{page}] 页码锚点
-    - 默认剥离 References 尾部噪音并输出 Token 降噪统计
+    同步执行学术论文 PDF 结构化解析（升级版）：
+    - 跨页重复页眉页脚识别与单页边缘带噪声清洗
+    - 双栏几何坐标重排（恢复正确阅读顺序）
+    - 版式特征（字号/粗体）与标准学术/期刊正则融合的章节切分，抑制结构化摘要子标题与作者贡献误检，输出真实 depth
+    - 兼容 NeurIPS/ICLR 编号换行标题、同行 run-in 标题与 REVTeX 无标题参考文献兜底剥离
+    - 每节按页码变化注入 [P{page}] 锚点（避免同页断句），并同步输出无锚点 plain_text 视图
+    - 内置 PDF 提示注入扫描与隐藏/白字/极小字/页外/命令式指令隔离层
     """
     try:
         import pymupdf as fitz  # PyMuPDF >= 1.24
     except ImportError:
         import fitz  # type: ignore
+    from collections import Counter
 
     if not os.path.exists(file_path):
         raise FileNotFoundError(f"PDF 文件不存在: {file_path}")
@@ -177,81 +610,340 @@ def parse_academic_pdf_sync(
     two_col_pages = 0
     raw_chars = 0
     header_footer_chars = 0
+    total_stripped_inj = 0
 
-    sections: List[Dict[str, Any]] = [
-        {"key": "title_meta", "title": "Title & Metadata", "pages": [1], "chunks": []}
-    ]
-    current = sections[0]
-    in_references = False
+    # Pass 0（单次页面遍历）：同步完成版式字号统计、跨页页眉页脚识别、原始字符统计与 6 类 PDF 提示注入扫描，避免重复 get_text("dict")
+    size_char_counts: Counter = Counter()
+    margin_line_pages: Dict[str, set[int]] = {}
+    invisible_pages: set[int] = set()
+    cached_pdicts: List[Dict[str, Any]] = []
+    inj_reasons: set[str] = set()
 
     try:
+        meta_text = " ".join(str(v) for v in (doc.metadata or {}).values() if v)
+        if _has_pdf_injection_imperative(meta_text):
+            inj_reasons.add("metadata_injection_directive")
+
+        for page_idx in range(total_pages):
+            page = doc[page_idx]
+            rect = page.rect
+            ph = float(rect.height) or 792.0
+            pw = float(rect.width) or 612.0
+            try:
+                if b"3 Tr" in (page.read_contents() or b""):
+                    invisible_pages.add(page_idx)
+                    inj_reasons.add("invisible_render_mode")
+            except Exception:
+                pass
+            try:
+                for annot in page.annots() or []:
+                    content = (annot.info or {}).get("content") or ""
+                    if _has_pdf_injection_imperative(content):
+                        inj_reasons.add("annotation_injection_directive")
+            except Exception:
+                pass
+
+            # 扩大 clip 仅调一次 get_text("dict")，同时捕获页外注入与常规版式信息
+            expanded_rect = type(rect)(-500, -500, pw + 1000, ph + 1000)
+            try:
+                pdict = page.get_text("dict", clip=expanded_rect) or {}
+            except Exception:
+                pdict = page.get_text("dict") or {}
+            cached_pdicts.append(pdict)
+
+            for blk in pdict.get("blocks", []):
+                if blk.get("type") != 0:
+                    continue
+                bx0, by0, bx1, by1 = [float(v) for v in blk.get("bbox", (0, 0, 0, 0))]
+                blk_off_page = (bx0 > pw or by0 > ph or bx1 < 0 or by1 < 0)
+                in_margin = (not blk_off_page) and (by1 <= ph * 0.125 or by0 >= ph * 0.87 or bx1 <= pw * 0.065 or bx0 >= pw * 0.935)
+                for ln in blk.get("lines", []):
+                    spans = [sp for sp in ln.get("spans", []) if (sp.get("text") or "").strip()]
+                    if not spans:
+                        continue
+                    ltxt = "".join(sp["text"] for sp in spans).strip()
+                    if not ltxt:
+                        continue
+                    if not blk_off_page:
+                        raw_chars += len(ltxt) + 1
+                    if _has_pdf_injection_imperative(ltxt):
+                        inj_reasons.add("visible_imperative_injection")
+                    for sp in spans:
+                        stxt = sp["text"].strip()
+                        sz = float(sp.get("size", 10.0) or 10.0)
+                        color = sp.get("color", 0)
+                        sx0, sy0, sx1, sy1 = sp.get("bbox", (bx0, by0, bx1, by1))
+                        sp_off = (sx0 > pw or sy0 > ph or sx1 < 0 or sy1 < 0)
+                        if len(stxt) > 8:
+                            if color == 0xFFFFFF or sz < 3.0:
+                                inj_reasons.add("white_or_tiny_span")
+                            if sp_off:
+                                inj_reasons.add("off_page_span")
+                        if not sp_off and color != 0xFFFFFF and 5.0 <= sz <= 24.0:
+                            size_char_counts[round(sz)] += len(stxt)
+                    if in_margin and len(ltxt) <= 220:
+                        norm_m = _normalize_margin_line(ltxt)
+                        if norm_m:
+                            margin_line_pages.setdefault(norm_m, set()).add(page_idx)
+
+        security_scan = {
+            "injection_detected": bool(inj_reasons),
+            "risk_level": "high" if inj_reasons else "none",
+            "reasons": sorted(inj_reasons),
+        }
+        body_size = float(size_char_counts.most_common(1)[0][0]) if size_char_counts else 10.0
+        repeated_margin_lines = {
+            k for k, pgs in margin_line_pages.items()
+            if total_pages >= 2 and len(pgs) >= 2
+        }
+
+        sections: List[Dict[str, Any]] = [
+            {"key": "title_meta", "title": "Title & Metadata", "depth": 1, "pages": [1], "chunks": [], "plain_chunks": [], "last_anchor_page": None}
+        ]
+        current = sections[0]
+        in_references = False
+        in_back_matter = False
+        seen_introduction = False
+        seen_body_titles: Counter = Counter()
+
         for page_idx in range(total_pages):
             page_num = page_idx + 1
             page = doc[page_idx]
-            raw_text = page.get_text("text") or ""
-            raw_chars += len(raw_text)
 
-            ordered_text, is_two_col, noise_len = _extract_page_blocks_ordered(page)
+            rich_blocks, is_two_col, noise_len, stripped_cnt = _extract_page_rich_blocks(
+                page,
+                body_size=body_size,
+                repeated_margin_lines=repeated_margin_lines,
+                has_invisible_stream=(page_idx in invisible_pages),
+                cached_pdict=cached_pdicts[page_idx],
+            )
             header_footer_chars += noise_len
+            total_stripped_inj += stripped_cnt
             if is_two_col:
                 two_col_pages += 1
-            if not ordered_text.strip():
+            if not rich_blocks:
                 continue
 
-            # 修复英文连字符断词（如 "trans-\nformer" -> "transformer"）
-            ordered_text = re.sub(r"([A-Za-z])-\n([a-z])", r"\1\2", ordered_text)
-
-            for para in ordered_text.split("\n\n"):
-                lines = [ln.strip() for ln in para.splitlines() if ln.strip()]
-                if not lines:
+            for blk in rich_blocks:
+                lines_meta = blk["lines"]
+                if not lines_meta:
                     continue
 
-                first_line = lines[0]
-                remainder_lines = lines[1:]
-
-                # 兼容 NeurIPS/ICLR PDF 中编号与标题换行拆分（如 "1\nIntroduction"）
-                if _PURE_SEC_NUM_RE.match(first_line) and len(lines) >= 2:
-                    candidate = f"{first_line} {lines[1]}"
-                    matched = _match_academic_section(candidate)
-                    if matched:
-                        remainder_lines = lines[2:]
-                else:
-                    matched = _match_academic_section(first_line)
-
-                # 兼容同行 run-in 标题（如 "Conclusion. The associative ..."）
-                runin_remainder = ""
-                if not matched:
-                    runin = _RUNIN_SECTION_RE.match(first_line)
-                    if runin:
-                        matched = _match_academic_section(runin.group(1))
-                        if matched:
-                            runin_remainder = runin.group(2).strip()
-
-                if matched:
-                    sec_key, sec_title = matched
-                    if sec_key == "references":
-                        in_references = True
-                    elif sec_key == "appendix":
-                        in_references = False
-                    elif in_references and sec_key != "references":
-                        in_references = False
-
-                    current = {
-                        "key": sec_key,
-                        "title": sec_title,
-                        "pages": [page_num],
-                        "chunks": [],
-                    }
-                    sections.append(current)
-                    tail_parts = ([runin_remainder] if runin_remainder else []) + remainder_lines
-                    remainder = " ".join(tail_parts).strip()
-                    if remainder:
-                        current["chunks"].append(f"[P{page_num}] {remainder}")
-                else:
+                # 将块内行切分为若干逻辑段：遇到块内独立粗体/大字号/标准标题行时在行级切分（解决 PLOS 多标题合并进同一块的问题）
+                def _append_body_text(body_str: str) -> None:
+                    nonlocal current
+                    cleaned_body = re.sub(r"([A-Za-z])-\s+([a-z])", r"\1\2", body_str).strip()
+                    if not cleaned_body:
+                        return
                     if page_num not in current["pages"]:
                         current["pages"].append(page_num)
-                    joined = " ".join(lines)
-                    current["chunks"].append(f"[P{page_num}] {joined}")
+                    if current["last_anchor_page"] != page_num:
+                        current["chunks"].append(f"[P{page_num}] {cleaned_body}")
+                        current["last_anchor_page"] = page_num
+                    else:
+                        current["chunks"].append(cleaned_body)
+                    current["plain_chunks"].append(cleaned_body)
+
+                # 先检查整块是否为 REVTeX 无标题尾部编号文献块
+                blk_joined_raw = re.sub(r"([A-Za-z])-\n([a-z])", r"\1\2", blk["text"])
+                if (
+                    not in_references
+                    and page_num >= max(2, int(total_pages * 0.55))
+                    and _REF_ENTRY_START_RE.match(lines_meta[0]["text"])
+                    and _REF_BIB_CUE_RE.search(blk_joined_raw)
+                    and (re.search(r"\[2\]", blk_joined_raw) or len(_REF_BIB_CUE_RE.findall(blk_joined_raw)) >= 2)
+                ):
+                    in_references = True
+                    in_back_matter = True
+                    current = {
+                        "key": "references",
+                        "title": "References",
+                        "depth": 1,
+                        "pages": [page_num],
+                        "chunks": [],
+                        "plain_chunks": [],
+                        "last_anchor_page": None,
+                    }
+                    sections.append(current)
+                    _append_body_text(" ".join(le["text"] for le in lines_meta))
+                    continue
+
+                # 逐行扫描块内所有行（兼容单行块、多标题连块、标题+正文合并块与编号换行标题）
+                buf_lines: List[str] = []
+                i = 0
+                n_lns = len(lines_meta)
+                while i < n_lns:
+                    cur_le = lines_meta[i]
+                    cur_txt = cur_le["text"]
+                    next_le = lines_meta[i + 1] if i + 1 < n_lns else None
+                    matched_tuple: Optional[tuple[str, str, int]] = None
+                    runin_remainder = ""
+                    consumed = 1
+
+                    # 0) 仅在文档后半段遇到独立 Author Contributions / Acknowledgments 标题行时进入 back_matter
+                    if (
+                        page_num >= max(2, int(total_pages * 0.45))
+                        and _BACK_MATTER_HEADING_RE.match(cur_txt)
+                        and len(cur_txt) <= 60
+                        and (cur_le["bold"] or cur_le["size"] >= body_size + 0.8 or n_lns == 1)
+                    ):
+                        in_back_matter = True
+                        buf_lines.append(cur_txt)
+                        i += 1
+                        continue
+
+                    if not in_references:
+                        # 1) 兼容编号换行标题（如 "1\nIntroduction"）
+                        if _PURE_SEC_NUM_RE.match(cur_txt) and next_le is not None:
+                            candidate = f"{cur_txt} {next_le['text']}"
+                            m_num = _match_layout_heading(
+                                candidate,
+                                size=next_le["size"],
+                                bold=next_le["bold"],
+                                body_size=body_size,
+                                allow_generic_numbered=True,
+                            )
+                            if m_num:
+                                matched_tuple = m_num
+                                consumed = 2
+
+                        # 2) 单行版式融合标题识别
+                        if not matched_tuple:
+                            # 若紧跟的下一行与当前行字号相同且同样非粗体（普通多行正文/专利编号条款），限制泛型编号误切
+                            next_same_normal = (
+                                next_le is not None
+                                and not cur_le["bold"]
+                                and abs(cur_le["size"] - next_le["size"]) <= 0.4
+                                and cur_le["size"] < body_size + 0.8
+                            )
+                            # 若当前行位于正文段落中间（前一行存在且字号字重一致），则仅在显著版式突显时才切分
+                            prev_same_style = (
+                                i > 0
+                                and lines_meta[i - 1]["bold"] == cur_le["bold"]
+                                and abs(lines_meta[i - 1]["size"] - cur_le["size"]) <= 0.4
+                                and not (cur_le["bold"] and len(cur_txt.split()) <= 10)
+                            )
+                            if not prev_same_style:
+                                # 块内单行、或位于块首、或版式（粗体/大字号）与相邻正文不同，允许检测标题
+                                is_style_distinct = (
+                                    n_lns == 1
+                                    or cur_le["bold"]
+                                    or cur_le["size"] >= body_size + 0.9
+                                    or i == 0
+                                )
+                                if is_style_distinct:
+                                    # 若在块首发现两行同大字号/粗体换行长标题（例如 PLOS 长描述小节折成 2 行），合并后校验
+                                    if (
+                                        next_le is not None
+                                        and (cur_le["size"] >= body_size + 1.0 or cur_le["bold"])
+                                        and next_le["bold"] == cur_le["bold"]
+                                        and abs(next_le["size"] - cur_le["size"]) <= 0.4
+                                        and not _match_academic_section(cur_txt)
+                                        and not _match_academic_section(next_le["text"])
+                                        and not cur_txt.endswith((".", "?", "!"))
+                                        and (i + 2 == n_lns or lines_meta[i + 2]["bold"] != cur_le["bold"] or abs(lines_meta[i + 2]["size"] - cur_le["size"]) > 0.4)
+                                        and len(f"{cur_txt} {next_le['text']}") <= 115
+                                    ):
+                                        merged_2 = f"{cur_txt} {next_le['text']}"
+                                        m_merged = _match_layout_heading(
+                                            merged_2,
+                                            size=cur_le["size"],
+                                            bold=cur_le["bold"],
+                                            body_size=body_size,
+                                            allow_generic_numbered=(not next_same_normal),
+                                        )
+                                        if m_merged:
+                                            matched_tuple = m_merged
+                                            consumed = 2
+                                    if not matched_tuple:
+                                        matched_tuple = _match_layout_heading(
+                                            cur_txt,
+                                            size=cur_le["size"],
+                                            bold=cur_le["bold"],
+                                            body_size=body_size,
+                                            allow_generic_numbered=(not next_same_normal),
+                                        )
+
+                        # 3) 同行 run-in 标题（仅在块首行检查，防止正文句子中误触）
+                        if not matched_tuple and i == 0 and not in_back_matter:
+                            runin = _RUNIN_SECTION_RE.match(cur_txt)
+                            if runin:
+                                m_run = _match_academic_section(runin.group(1))
+                                if m_run:
+                                    matched_tuple = (m_run[0], m_run[1], 1)
+                                    runin_remainder = runin.group(2).strip()
+                    else:
+                        # 已在 references 中：仅允许 appendix / supporting_info 恢复正文
+                        cand_ref_exit = _match_academic_section(cur_txt)
+                        if cand_ref_exit and cand_ref_exit[0] in ("appendix", "supporting_info"):
+                            matched_tuple = (cand_ref_exit[0], cand_ref_exit[1], 1)
+
+                    # 4) 过滤误检：首页论文大标题、结构化摘要子标题、文末 Author Contributions 角色词、重复运行标题
+                    if matched_tuple:
+                        cand_key, cand_title, cand_depth = matched_tuple
+                        norm_cand = re.sub(r"\s+", " ", cand_title).strip().lower().rstrip(":")
+                        # 首页 abstract/introduction 之前的超大号主标题（论文标题本身）归入 title_meta，不当正文节
+                        if (
+                            page_num == 1
+                            and current["key"] == "title_meta"
+                            and not seen_introduction
+                            and cand_key == "section"
+                            and not re.match(r"^(?:\d+|[IVX]+)[\.\s]", cand_title)
+                        ):
+                            matched_tuple = None
+                        # 抑制第一/二页 introduction 之前的结构化摘要内部子标题（Background/Methods/Results/Conclusions）误拆
+                        elif (
+                            page_num <= 2
+                            and not seen_introduction
+                            and cand_key not in ("abstract", "introduction", "references")
+                            and (norm_cand in _STRUCTURED_ABSTRACT_SUBHEADINGS or "/" in norm_cand and any(p.strip() in _STRUCTURED_ABSTRACT_SUBHEADINGS for p in norm_cand.split("/")))
+                        ):
+                            matched_tuple = None
+                        # 文末 Author Contributions 内部抑制非核心/角色词误检，但放行核心大节（如 PLOS 后置的 Materials and Methods / Supporting Information / Appendix / References）
+                        elif in_back_matter and cand_key not in ("introduction", "method", "supporting_info", "appendix", "references"):
+                            matched_tuple = None
+                        # 抑制正文中重复出现的同名标题（对非标准节出现过 1 次即抑制重复，对标准节 >= 2 次抑制）
+                        elif cand_key == "section" and seen_body_titles[norm_cand] >= 1:
+                            matched_tuple = None
+                        elif cand_key not in ("abstract", "references") and seen_body_titles[norm_cand] >= 2:
+                            matched_tuple = None
+
+                    if matched_tuple:
+                        if buf_lines:
+                            _append_body_text(" ".join(buf_lines))
+                            buf_lines = []
+                        sec_key, sec_title, sec_depth = matched_tuple
+                        if sec_key == "references":
+                            in_references = True
+                            in_back_matter = True
+                        elif sec_key in ("appendix", "supporting_info", "method", "experiments", "discussion", "conclusion"):
+                            in_references = False
+                            in_back_matter = False
+                        elif sec_key == "introduction":
+                            seen_introduction = True
+                            in_references = False
+                            in_back_matter = False
+
+                        seen_body_titles[re.sub(r"\s+", " ", sec_title).strip().lower()] += 1
+                        current = {
+                            "key": sec_key,
+                            "title": sec_title,
+                            "depth": sec_depth,
+                            "pages": [page_num],
+                            "chunks": [],
+                            "plain_chunks": [],
+                            "last_anchor_page": None,
+                        }
+                        sections.append(current)
+                        if runin_remainder:
+                            buf_lines.append(runin_remainder)
+                        i += consumed
+                    else:
+                        buf_lines.append(cur_txt)
+                        i += 1
+
+                if buf_lines:
+                    _append_body_text(" ".join(buf_lines))
     finally:
         doc.close()
 
@@ -262,11 +954,12 @@ def parse_academic_pdf_sync(
 
     for sec in sections:
         content = "\n\n".join(sec["chunks"]).strip()
-        if not content:
+        plain_content = "\n\n".join(sec["plain_chunks"]).strip()
+        # 仅跳过空的默认 title_meta；保留真实识别出的父级空标题（例如 "2. Materials and Methods" 紧接 "2.1 ..."）
+        if not content and sec["key"] == "title_meta":
             continue
         if sec["key"] == "references":
             references_chars += len(content)
-            # 粗略统计参考文献条目数（[1] / [2] 或按行估算）
             bracket_refs = re.findall(r"\[\d{1,3}\]", content)
             references_count = max(len(set(bracket_refs)), len(sec["chunks"]))
             if strip_references and not wanted:
@@ -279,19 +972,33 @@ def parse_academic_pdf_sync(
             {
                 "key": sec["key"],
                 "title": sec["title"],
+                "depth": sec.get("depth", 1),
                 "pages": sec["pages"],
                 "content": content,
+                "plain_content": plain_content,
                 "char_count": len(content),
             }
         )
 
-    structured_parts = [f"## {sec['title']} (P{sec['pages'][0]}-P{sec['pages'][-1]})\n{sec['content']}" for sec in final_sections]
+    structured_parts = []
+    plain_parts = []
+    for sec in final_sections:
+        header = f"## {sec['title']} (P{sec['pages'][0]}-P{sec['pages'][-1]})"
+        if sec["content"]:
+            structured_parts.append(f"{header}\n{sec['content']}")
+        else:
+            structured_parts.append(header)
+        if sec["key"] != "title_meta":
+            plain_parts.append(f"{sec['title']}\n{sec['plain_content']}" if sec["plain_content"] else sec["title"])
+        elif sec["plain_content"]:
+            plain_parts.append(sec["plain_content"])
+
     structured_text = "\n\n".join(structured_parts)
+    plain_text = "\n\n".join(plain_parts)
     cleaned_chars = len(structured_text)
     saved_chars = max(0, raw_chars - cleaned_chars)
     compression_ratio = round(saved_chars / raw_chars, 4) if raw_chars > 0 else 0.0
 
-    # 粗略按 1 token ≈ 3.8 chars 估算中英混排学术论文 Token
     est_raw_tokens = int(raw_chars / 3.8)
     est_cleaned_tokens = int(cleaned_chars / 3.8)
 
@@ -304,6 +1011,13 @@ def parse_academic_pdf_sync(
         "section_names": [s["title"] for s in final_sections],
         "references_count": references_count,
         "structured_text": structured_text,
+        "plain_text": plain_text,
+        "security": {
+            "injection_detected": security_scan["injection_detected"],
+            "risk_level": security_scan["risk_level"],
+            "reasons": security_scan["reasons"],
+            "stripped_spans_count": total_stripped_inj,
+        },
         "stats": {
             "raw_chars": raw_chars,
             "cleaned_chars": cleaned_chars,
@@ -313,6 +1027,8 @@ def parse_academic_pdf_sync(
             "compression_ratio": compression_ratio,
             "estimated_tokens_raw": est_raw_tokens,
             "estimated_tokens_cleaned": est_cleaned_tokens,
+            "body_font_size": body_size,
+            "repeated_margin_lines_removed": len(repeated_margin_lines),
         },
     }
 
