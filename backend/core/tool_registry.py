@@ -167,14 +167,77 @@ class ToolRegistry:
             self._tools[name].enabled = enabled
             logger.info(f"[ToolRegistry] 工具 {name} {'启用' if enabled else '禁用'}")
 
+    def _validate_tool_arguments(self, name: str, arguments: dict) -> Optional[str]:
+        """工具参数级安全校验：对路径、URL、arXiv ID 与代码参数执行统一归一化护栏"""
+        if not isinstance(arguments, dict):
+            return "参数必须为字典对象"
+
+        # 1) URL 参数 SSRF 复检
+        url_keys = ("url", "target_url", "endpoint", "link")
+        for key in url_keys:
+            val = arguments.get(key)
+            if isinstance(val, str) and val.strip():
+                try:
+                    from services.agent_reach_service import _is_safe_http_url
+                    if not _is_safe_http_url(val):
+                        return f"安全拦截: 参数 {key} 包含非法或非公网 URL"
+                except Exception:
+                    pass
+
+        # 2) 路径参数归一化防穿越校验（检测编码穿越、空字节、敏感文件名等）
+        path_keys = ("file_path", "path", "save_path", "output_path")
+        for key in path_keys:
+            val = arguments.get(key)
+            if isinstance(val, str) and val.strip():
+                try:
+                    from utils.path_security import _normalize_and_validate_raw_path, is_sensitive_filename
+                    norm_p, _ = _normalize_and_validate_raw_path(val)
+                    if is_sensitive_filename(norm_p):
+                        return f"安全拦截: 禁止访问敏感文件 {key}"
+                except ValueError as exc:
+                    return f"安全拦截: 参数 {key} 路径校验失败 ({exc})"
+                except Exception:
+                    pass
+
+        # 3) arXiv ID 严格白名单校验
+        if name in ("fetch_arxiv_paper", "arxiv_search"):
+            aid = arguments.get("arxiv_id")
+            if isinstance(aid, str) and aid.strip():
+                try:
+                    from services.paper_service import normalize_arxiv_id
+                    normalize_arxiv_id(aid)
+                except ValueError as exc:
+                    return f"安全拦截: 非法 arXiv ID ({exc})"
+                except Exception:
+                    pass
+
+        # 4) 代码执行工具参数级 AST 预检
+        if name == "run_code":
+            code = arguments.get("code")
+            if isinstance(code, str):
+                try:
+                    from tools.code_runner import RunCodeTool
+                    err = RunCodeTool()._check_ast(code)
+                    if err:
+                        return f"安全拦截: {err}"
+                except Exception:
+                    pass
+
+        return None
+
     async def execute(self, name: str, arguments: dict, timeout: int = None) -> str:
-        """执行工具调用（含超时和并发控制）"""
+        """执行工具调用（含参数级安全校验、超时和并发控制）"""
         tool = self._tools.get(name)
         if not tool:
             return json.dumps({"error": f"工具不存在: {name}"})
 
         if not tool.enabled:
             return json.dumps({"error": f"工具已禁用: {name}"})
+
+        guard_err = self._validate_tool_arguments(name, arguments)
+        if guard_err:
+            logger.warning(f"[ToolRegistry] 参数级安全拦截 | tool={name} | reason={guard_err}")
+            return json.dumps({"error": guard_err}, ensure_ascii=False)
 
         effective_timeout = timeout or tool.timeout
         start_time = time.time()
