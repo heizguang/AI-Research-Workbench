@@ -93,10 +93,73 @@ async def test_code_runner_sandbox_hardening():
 def test_agent_reach_url_and_date_validation():
     assert _is_safe_http_url("https://example.com/path?q=1")
     assert _is_safe_http_url("http://example.com")
+    # 含 127 前缀的合法公网域名不应误报
+    assert _is_safe_http_url("https://127.0.0.1.example.com/")
     assert not _is_safe_http_url("file:///etc/passwd")
     assert not _is_safe_http_url("javascript:alert(1)")
+    # 非公网 IP 字面量（十进制/十六进制/IPv4-mapped IPv6/私网/localhost 子域名/userinfo）
+    assert not _is_safe_http_url("http://2130706433/")
+    assert not _is_safe_http_url("http://0x7f000001/")
+    assert not _is_safe_http_url("http://[::ffff:127.0.0.1]/")
+    assert not _is_safe_http_url("http://10.0.0.1/admin")
+    assert not _is_safe_http_url("http://api.localhost/secret")
+    assert not _is_safe_http_url("http://user:pass@example.com/")
+    # DNS 重绑定 TOCTOU 双解析复检与重定向复检
+    rebind_ips = iter(["93.184.216.34", "127.0.0.1"])
+    assert not _is_safe_http_url("http://rebind.example.com/", dns_resolver=lambda _h: [next(rebind_ips)])
+    assert not _is_safe_http_url(
+        "https://public.example.com/start",
+        redirect_resolver=lambda u: "http://169.254.169.254/latest/meta-data/" if "start" in u else None,
+    )
     assert _sanitize_date("2026-05-01") == "2026-05-01"
     assert _sanitize_date("2026-05-01; whoami") is None
+
+
+def test_path_security_encoded_and_unicode_variants(tmp_path):
+    base = tmp_path / "sandbox" / "papers"
+    base.mkdir(parents=True)
+    # 合法相对路径与三点目录名应放行
+    assert safe_resolve_under(base, "sub/doc.pdf").is_relative_to(base.resolve())
+    assert safe_resolve_under(base, ".../paper.pdf").is_relative_to(base.resolve())
+    # 编码穿越、Unicode 斜杠、家目录、四点绕过、过长 UTF-8、ADS 冒号应全部拦截
+    for bad in (
+        "%2e%2e/secret.txt",
+        "%252e%252e%252fsecret.txt",
+        "..\u2215secret.txt",
+        "~/.ssh/id_rsa",
+        "....//secret.txt",
+        "%c0%afsecret.txt",
+        "paper.pdf:hidden_stream",
+    ):
+        with pytest.raises(ValueError):
+            safe_resolve_under(base, bad)
+
+
+def test_code_runner_ast_scientific_whitelist_and_io_block():
+    rc = RunCodeTool()
+    assert rc._check_ast("import numpy as np\na = np.array([1.0, 2.0])\nprint(a.mean())") is None
+    assert rc._check_ast("import matplotlib.pyplot as plt\nplt.plot([1, 2], [3, 4])") is None
+    # 格式化字符串属性遍历与科学计算库文件 IO 属性必须被拦截
+    assert rc._check_ast("'{0.__class__}'.format(1)") is not None
+    assert rc._check_ast("import pandas as pd\npd.read_csv('/etc/passwd')") is not None
+    assert rc._check_ast("import numpy as np\nnp.loadtxt('/etc/passwd')") is not None
+
+
+@pytest.mark.asyncio
+async def test_tool_registry_parameter_guard_blocks_unsafe_args():
+    from core.tool_registry import Tool, ToolRegistry
+
+    reg = ToolRegistry()
+
+    async def _dummy(**kwargs):
+        return "ok"
+
+    reg.register(Tool(name="web_search", description="dummy", parameters={}, execute=_dummy))
+    reg.register(Tool(name="read_file", description="dummy", parameters={}, execute=_dummy))
+    res_url = await reg.execute("web_search", {"url": "http://127.0.0.1/secret"})
+    assert "安全拦截" in res_url
+    res_path = await reg.execute("read_file", {"file_path": "%2e%2e/.env"})
+    assert "安全拦截" in res_path
 
 
 def test_auth_password_policy_and_jwt():

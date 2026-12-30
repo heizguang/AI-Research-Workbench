@@ -62,28 +62,56 @@ def _check_author_year_mismatches(
     text: str,
     evidence_map: Dict[str, Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
-    """检查文中紧邻 [arXiv:ID] 的作者姓氏与年份声明是否与论文真实元数据冲突"""
+    """检查文中紧邻 [arXiv:ID] 的作者姓氏与年份声明是否与论文真实元数据冲突（双向作用域隔离，防双引用同句串扰）"""
     mismatches: List[Dict[str, Any]] = []
     seen_keys: set[tuple] = set()
+    matches = list(_ARXIV_SPAN_RE.finditer(text))
     prev_match_end = 0
 
-    for match in _ARXIV_SPAN_RE.finditer(text):
+    for idx, match in enumerate(matches):
         aid = strip_arxiv_version(match.group(1).lower())
+        next_match_start = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
         meta = evidence_map.get(aid)
         if not meta:
             prev_match_end = match.end()
             continue
 
-        # 仅在上一处引用结束之后、当前引用前 80 字符内查找作者/年份，严防多引用同句串扰
+        # 仅在上一处引用结束之后、当前引用前 80 字符内查找作者/年份，严防前序引用串扰
         start = max(prev_match_end, match.start() - 80)
-        end = min(len(text), match.end() + 30)
         snippet_before = text[start:match.start()]
         prev_match_end = match.end()
         # 若前方有句号/分号/换行，仅取本句片段防止跨句误判
-        last_break = max(snippet_before.rfind("。"), snippet_before.rfind("\n"), snippet_before.rfind(";"), snippet_before.rfind("；"))
+        last_break = max(
+            snippet_before.rfind("。"),
+            snippet_before.rfind("\n"),
+            snippet_before.rfind(";"),
+            snippet_before.rfind("；"),
+        )
         if last_break >= 0:
             snippet_before = snippet_before[last_break + 1:]
-        local_ctx = snippet_before + text[match.start():end]
+
+        # 后向窗口严禁跨越下一处引用或句/子句分隔符（彻底修复双引用同句将第二篇作者串扰至第一篇的缺陷）
+        after_limit = min(next_match_start, match.end() + 30)
+        snippet_after = text[match.end():after_limit]
+        after_breaks = [
+            pos for pos in (
+                snippet_after.find("。"),
+                snippet_after.find("\n"),
+                snippet_after.find(";"),
+                snippet_after.find("；"),
+                snippet_after.find("."),
+                snippet_after.find(","),
+                snippet_after.find("，"),
+            )
+            if pos >= 0
+        ]
+        if after_breaks:
+            snippet_after = snippet_after[:min(after_breaks)]
+        # 若前文已经存在明确的 Author (YYYY) 归属声明，不再扫描后文，避免后续并列作者串扰
+        if _AUTHOR_YEAR_CONTEXT_RE.search(snippet_before):
+            local_ctx = snippet_before
+        else:
+            local_ctx = snippet_before + text[match.start():match.end()] + snippet_after
 
         pub_year = str(meta.get("published") or "")[:4]
         upd_year = str(meta.get("updated") or "")[:4]
@@ -135,6 +163,127 @@ def _check_author_year_mismatches(
                     })
 
     return mismatches
+
+
+_ENTAILMENT_STOPWORDS = frozenset({
+    "a", "an", "the", "and", "or", "of", "to", "in", "on", "for", "with", "as",
+    "by", "at", "from", "is", "are", "was", "were", "be", "been", "being", "it",
+    "its", "this", "that", "these", "those", "which", "who", "whom", "what",
+    "when", "where", "how", "why", "can", "could", "should", "would", "may",
+    "might", "do", "does", "did", "done", "have", "has", "had", "not", "no",
+    "nor", "but", "if", "then", "than", "so", "such", "into", "over", "under",
+    "between", "about", "also", "more", "most", "other", "some", "any", "each",
+})
+_ENTAILMENT_NEGATIONS = frozenset({
+    "not", "no", "never", "none", "neither", "nor", "cannot", "without",
+    "lack", "lacks", "lacking", "fail", "fails", "failed", "unable", "absence",
+    "absent", "ineffective", "unlikely", "false", "incorrect", "unrelated",
+})
+_DIR_UP_WORDS = frozenset({
+    "increase", "increases", "increased", "increasing", "elevate", "elevates",
+    "elevated", "promote", "promotes", "promoted", "enhance", "enhances",
+    "enhanced", "activate", "activates", "activated", "higher", "more",
+})
+_DIR_DOWN_WORDS = frozenset({
+    "decrease", "decreases", "decreased", "decreasing", "reduce", "reduces",
+    "reduced", "reducing", "inhibit", "inhibits", "inhibited", "suppress",
+    "suppresses", "suppressed", "lower", "lowers", "lowered", "prevent",
+    "prevents", "prevented", "less", "fewer",
+})
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[。！？.!?])\s+|\n+")
+
+
+def _analyze_sentence_citation_coverage(text: str) -> Dict[str, Any]:
+    """按句统计实质性断言句的引用覆盖率，识别混入无引用断言句的情况"""
+    raw_sents = [s.strip() for s in _SENTENCE_SPLIT_RE.split(text or "") if s.strip()]
+    assertion_sents = [
+        s for s in raw_sents
+        if len(s) >= 20 and not s.startswith("#") and not s.startswith("|") and not s.startswith("---")
+    ]
+    if not assertion_sents:
+        return {"total_assertion_sentences": 0, "cited_sentences": 0, "uncited_sentences": 0, "sentence_citation_coverage": 1.0}
+    cited = sum(1 for s in assertion_sents if _ARXIV_SPAN_RE.search(s) or _PAGE_ANCHOR_RE.search(s))
+    uncited = len(assertion_sents) - cited
+    return {
+        "total_assertion_sentences": len(assertion_sents),
+        "cited_sentences": cited,
+        "uncited_sentences": uncited,
+        "sentence_citation_coverage": round(cited / len(assertion_sents), 4),
+    }
+
+
+def verify_claim_entailment(
+    claim: str,
+    evidence_sentences: List[str],
+    *,
+    llm_judge_fn: Optional[Any] = None,
+    support_threshold: float = 0.35,
+) -> Dict[str, Any]:
+    """
+    句级语义蕴含核验层（L2 Entailment Verifier）：
+    - 若传入 llm_judge_fn(claim, evidence_text)，走大模型语义蕴含判定（SUPPORT / CONTRADICT / NOINFO）；
+    - 否则降级为零成本词元覆盖+否定极性句级蕴含核验，输出最佳证据句与置信度。
+    """
+    clean_sents = [s.strip() for s in (evidence_sentences or []) if s and s.strip()]
+    if not claim or not clean_sents:
+        return {"label": "NOINFO", "attributable": False, "score": 0.0, "best_evidence_index": None, "mode": "empty"}
+
+    if llm_judge_fn is not None:
+        res = llm_judge_fn(claim, "\n".join(clean_sents))
+        if isinstance(res, dict) and res.get("label"):
+            lab = str(res["label"]).upper()
+            return {
+                "label": lab,
+                "attributable": lab in ("SUPPORT", "ATTRIBUTABLE"),
+                "score": float(res.get("score", 1.0 if lab in ("SUPPORT", "ATTRIBUTABLE") else 0.0)),
+                "rationale": res.get("rationale", ""),
+                "best_evidence_index": res.get("best_evidence_index"),
+                "mode": "llm_entailment",
+            }
+
+    def _toks(s: str) -> set[str]:
+        return {t for t in re.findall(r"[a-z0-9]+", s.lower()) if len(t) > 1 and t not in _ENTAILMENT_STOPWORDS}
+
+    claim_toks = _toks(claim)
+    if not claim_toks:
+        return {"label": "NOINFO", "attributable": False, "score": 0.0, "best_evidence_index": None, "mode": "lexical_entailment"}
+
+    best_idx = 0
+    best_score = -1.0
+    for i, sent in enumerate(clean_sents):
+        stoks = _toks(sent)
+        ov = len(claim_toks & stoks) / len(claim_toks)
+        if ov > best_score:
+            best_score = ov
+            best_idx = i
+
+    if best_score < support_threshold:
+        return {
+            "label": "NOINFO",
+            "attributable": False,
+            "score": round(best_score, 4),
+            "best_evidence_index": None,
+            "mode": "lexical_entailment",
+        }
+
+    claim_words = set(re.findall(r"[a-z]+", claim.lower()))
+    ev_words = set(re.findall(r"[a-z]+", clean_sents[best_idx].lower()))
+    claim_neg = bool(claim_words & _ENTAILMENT_NEGATIONS)
+    ev_neg = bool(ev_words & _ENTAILMENT_NEGATIONS)
+    claim_up, claim_down = bool(claim_words & _DIR_UP_WORDS), bool(claim_words & _DIR_DOWN_WORDS)
+    ev_up, ev_down = bool(ev_words & _DIR_UP_WORDS), bool(ev_words & _DIR_DOWN_WORDS)
+    dir_conflict = (claim_up and not claim_down and ev_down and not ev_up) or (
+        claim_down and not claim_up and ev_up and not ev_down
+    )
+    is_contradict = (claim_neg ^ ev_neg) ^ dir_conflict
+    label = "CONTRADICT" if is_contradict else "SUPPORT"
+    return {
+        "label": label,
+        "attributable": label == "SUPPORT",
+        "score": round(best_score, 4),
+        "best_evidence_index": best_idx,
+        "mode": "lexical_entailment",
+    }
 
 
 def _check_page_anchors(
@@ -337,6 +486,9 @@ def verify_report_citations(
     if not cited_ids and not page_anchors:
         warnings_list.append("正文中未检测到 [arXiv:ID] 或 [P页码] 溯源标注，建议补充证据来源。")
 
+    # 句级引用覆盖率统计（识别报告中混入的无引用断言句）
+    sentence_coverage = _analyze_sentence_citation_coverage(text)
+
     return {
         "status": status,
         "grounding_rate": grounding_rate,
@@ -357,6 +509,7 @@ def verify_report_citations(
         "verified_papers": verified_papers,
         "warnings": warnings_list,
         "bibtex": "\n\n".join(bibtex_entries),
+        "sentence_coverage": sentence_coverage,
     }
 
 
