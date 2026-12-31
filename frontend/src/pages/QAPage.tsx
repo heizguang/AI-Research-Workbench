@@ -9,7 +9,9 @@ import {
   Tag,
   Empty,
   Drawer,
+  Popconfirm,
   Select,
+  Skeleton,
   Spin,
   Tabs,
   Tooltip,
@@ -21,14 +23,23 @@ import {
   RobotOutlined,
   HistoryOutlined,
   EyeOutlined,
+  EditOutlined,
+  DeleteOutlined,
   FileTextOutlined,
+  PlusOutlined,
   StopOutlined,
   CopyOutlined,
 } from '@ant-design/icons';
 import { agentLoopAPI, historyAPI, reportAPI } from '../services/api';
 import { QAHistoryItem, ConversationMessage } from '../types';
 import { useLocation } from 'react-router-dom';
-import { copyToClipboard, generateUUID, hashString } from '../utils';
+import {
+  copyToClipboard,
+  formatElapsedDuration,
+  formatShanghaiDateTime,
+  generateUUID,
+  hashString,
+} from '../utils';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import { useResponsive } from '../hooks/useResponsive';
 
@@ -47,10 +58,12 @@ const QAPage: React.FC = () => {
   const location = useLocation();
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
   const [reportContent, setReportContent] = useState('');
   const [currentSessionId, setCurrentSessionId] = useState('');
   const [history, setHistory] = useState<QAHistoryItem[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
   const [showReportPreview, setShowReportPreview] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -147,7 +160,20 @@ const QAPage: React.FC = () => {
     }
   };
 
-  const loadHistory = async () => {
+  useEffect(() => {
+    if (!loading) {
+      setElapsedSeconds(0);
+      return;
+    }
+    setElapsedSeconds(0);
+    const timer = setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [loading]);
+
+  const loadHistory = async (showSkeleton = false) => {
+    if (showSkeleton) setHistoryLoading(true);
     try {
       const response = await historyAPI.getHistory(50);
       if (response.success && response.data) {
@@ -155,6 +181,27 @@ const QAPage: React.FC = () => {
       }
     } catch (error) {
       console.error('加载历史记录失败:', error);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleDeleteHistoryItem = async (item: QAHistoryItem) => {
+    const targetId = item.id || item.session_id;
+    if (!targetId) return;
+    try {
+      const res = await historyAPI.deleteQAHistory(targetId);
+      if (res.success) {
+        message.success('问答记录已删除');
+        if (currentSessionId && (currentSessionId === item.session_id || currentSessionId === item.id)) {
+          setCurrentSessionId('');
+        }
+        loadHistory(false);
+      } else {
+        message.error(res.error || '删除失败');
+      }
+    } catch {
+      message.error('删除问答记录失败');
     }
   };
 
@@ -300,20 +347,33 @@ const QAPage: React.FC = () => {
             } else if (event.tool) {
               setToolStatus(event.tool_output ? `${event.tool} 执行完成` : `正在调用 ${event.tool}...`);
             }
-          } else if (event.type === 'done' && event.result) {
+          } else if (event.type === 'done') {
             setToolStatus('');
-            fullAnswer = event.result;
-            fullAnswerRef.current = fullAnswer;
-            setMessages((prev) => {
-              const updated = [...prev];
-              const lastMsg = updated[updated.length - 1];
-              if (lastMsg && lastMsg.role === 'assistant') {
-                updated[updated.length - 1] = { ...lastMsg, content: fullAnswer };
-              }
-              return updated;
-            });
-            setLoading(false);
-            persistQA(fullAnswer);
+            const failStatuses = new Set(['llm_error', 'consecutive_failures', 'token_exhausted', 'failed']);
+            if (event.status && failStatuses.has(event.status)) {
+              message.error(event.content || event.result || '模型服务异常，请稍后重试');
+              setLoading(false);
+              setMessages((prev) => prev.slice(0, -1));
+              return;
+            }
+            if (event.status === 'interrupted') {
+              setLoading(false);
+              return;
+            }
+            if (event.result) {
+              fullAnswer = event.result;
+              fullAnswerRef.current = fullAnswer;
+              setMessages((prev) => {
+                const updated = [...prev];
+                const lastMsg = updated[updated.length - 1];
+                if (lastMsg && lastMsg.role === 'assistant') {
+                  updated[updated.length - 1] = { ...lastMsg, content: fullAnswer };
+                }
+                return updated;
+              });
+              setLoading(false);
+              persistQA(fullAnswer);
+            }
           } else if (event.type === 'error') {
             setToolStatus('');
             message.error(event.content || '问答失败');
@@ -394,7 +454,11 @@ const QAPage: React.FC = () => {
 
   const renderHistoryList = (closeDrawerOnPick = false) => (
     <div className="history-list">
-      {history.length === 0 ? (
+      {historyLoading ? (
+        <div style={{ padding: '12px' }}>
+          <Skeleton active title={{ width: '75%' }} paragraph={{ rows: 4 }} />
+        </div>
+      ) : history.length === 0 ? (
         <Empty description="暂无问答历史" image={Empty.PRESENTED_IMAGE_SIMPLE} />
       ) : (
         <List
@@ -418,14 +482,47 @@ const QAPage: React.FC = () => {
                 }}
               >
                 <div
-                  className="history-item-question"
-                  style={{ fontSize: 13, marginBottom: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 4,
+                    marginBottom: 4,
+                  }}
                 >
-                  {item.messages?.[0]?.content || '空对话'}
+                  <div
+                    className="history-item-question"
+                    style={{
+                      fontSize: 13,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      flex: 1,
+                    }}
+                  >
+                    {item.messages?.[0]?.content || '空对话'}
+                  </div>
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <Popconfirm
+                      title="确定删除此问答会话吗？"
+                      okText="删除"
+                      cancelText="取消"
+                      onConfirm={() => handleDeleteHistoryItem(item)}
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        aria-label="删除问答会话"
+                        style={{ padding: '0 4px', height: 20 }}
+                      />
+                    </Popconfirm>
+                  </div>
                 </div>
                 <div style={{ fontSize: 11, color: '#94a3b8', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {new Date(item.timestamp).toLocaleDateString('zh-CN')}
+                    {formatShanghaiDateTime(item.timestamp)}
                   </span>
                   <Tag color={isActive ? 'geekblue' : 'default'} style={{ fontSize: 11, lineHeight: '16px', padding: '0 5px', margin: 0 }}>
                     {Math.max(1, Math.floor((item.messages?.length || 0) / 2))}轮
@@ -465,9 +562,9 @@ const QAPage: React.FC = () => {
             icon={<FileTextOutlined />}
             onClick={() => setDrawerOpen(true)}
           >
-            报告与历史 ({history.length})
+            报告与历史 ({historyLoading ? '…' : history.length})
           </Button>
-          <Button size="small" onClick={handleNewChat}>
+          <Button size="small" icon={<PlusOutlined />} onClick={handleNewChat}>
             新建对话
           </Button>
         </div>
@@ -485,7 +582,7 @@ const QAPage: React.FC = () => {
               <Button
                 size="small"
                 type="link"
-                icon={<EyeOutlined />}
+                icon={showReportPreview ? <EditOutlined /> : <EyeOutlined />}
                 onClick={() => setShowReportPreview(!showReportPreview)}
                 style={{ padding: 0 }}
               >
@@ -537,7 +634,7 @@ const QAPage: React.FC = () => {
                         <Button
                           size="small"
                           type="link"
-                          icon={<EyeOutlined />}
+                          icon={showReportPreview ? <EditOutlined /> : <EyeOutlined />}
                           onClick={() => setShowReportPreview(!showReportPreview)}
                           style={{ padding: 0 }}
                         >
@@ -565,7 +662,7 @@ const QAPage: React.FC = () => {
                 },
                 {
                   key: 'history',
-                  label: `历史 (${history.length})`,
+                  label: `历史 (${historyLoading ? '…' : history.length})`,
                   children: (
                     <div style={{ maxHeight: 'calc(100vh - 150px)', overflowY: 'auto' }}>
                       {renderHistoryList(true)}
@@ -583,7 +680,7 @@ const QAPage: React.FC = () => {
           style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}
           styles={{ body: { padding: isMobile ? '8px' : '8px 12px', flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }, header: { flexShrink: 0 } }}
           extra={
-            <Button size="small" onClick={handleNewChat}>
+            <Button size="small" icon={<PlusOutlined />} onClick={handleNewChat}>
               新建对话
             </Button>
           }
@@ -646,7 +743,10 @@ const QAPage: React.FC = () => {
                           ) : (
                             <Space size={8} style={{ color: '#64748b', fontSize: 13 }}>
                               <Spin size="small" />
-                              <span>{toolStatus || '正在思考并组织回答...'}</span>
+                              <span>
+                                {toolStatus || '正在思考并组织回答...'}
+                                {elapsedSeconds > 0 ? `（已耗时 ${formatElapsedDuration(elapsedSeconds)}）` : ''}
+                              </span>
                             </Space>
                           )}
                         </div>
@@ -717,7 +817,7 @@ const QAPage: React.FC = () => {
             styles={{ body: { padding: '4px 0', flex: 1, overflowY: 'auto' }, header: { flexShrink: 0 } }}
             extra={
               <Tag icon={<HistoryOutlined />} color="geekblue" style={{ margin: 0 }}>
-                {history.length}
+                {historyLoading ? '…' : history.length}
               </Tag>
             }
           >

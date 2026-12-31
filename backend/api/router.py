@@ -20,8 +20,8 @@ import threading
 
 from models.schemas import (
     GenerateReportRequest, ModifyReportRequest, AskQuestionRequest,
-    GeneratePPTRequest, SearchRequest, AnalyzeDocumentRequest,
-    APIResponse, ReportResponse, SearchResponse, PPTResponse,
+    SearchRequest, AnalyzeDocumentRequest,
+    APIResponse, ReportResponse, SearchResponse,
     HistoryResponse, FileUploadResponse, ReportMode, ReportFormat
 )
 from models.schemas import (
@@ -30,43 +30,78 @@ from models.schemas import (
 )
 from core.auth import (
     UserCreate, UserLogin, UserResponse, TokenResponse,
-    register_user, login_user, get_current_user,
+    register_user, login_user, get_current_user, get_admin_user,
+    log_audit_event, resolve_user_role,
     user_db
 )
 from services.report_service import ReportService
-from services.ppt_service import PPTService
 from services.file_service import FileService
 from services.report_storage import report_storage
 from utils.path_security import resolve_within_any, safe_resolve_under, sanitize_filename, validate_safe_id
+from utils.helpers import (
+    now_shanghai,
+    now_shanghai_iso,
+    parse_iso_to_epoch,
+    sanitize_log_line,
+    sanitize_output_references,
+)
 
 # 配置日志
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["multi-agent"])
 
-# PPT 输出目录：兼容老路径（./data/ppt）和新路径（PROJECT_ROOT/data/ppt）
 _PROJECT_ROOT = Path(__file__).parent.parent.parent
-_PPT_DIRS = [
-    _PROJECT_ROOT / "data" / "ppt",   # 新：ppt_skill_service 写入目录
-    Path("./data/ppt"),                # 老：相对工作目录
-]
-
-
-def _get_ppt_dirs() -> list:
-    """返回所有存在的 PPT 输出目录（去重）"""
-    seen = set()
-    dirs = []
-    for d in _PPT_DIRS:
-        resolved = d.resolve()
-        if resolved not in seen and resolved.exists():
-            seen.add(resolved)
-            dirs.append(resolved)
-    return dirs
 
 # 任务存储（内存中）与持久化锁
 tasks = {}
 _tasks_lock = threading.Lock()
 _qa_history_lock = threading.Lock()
+
+
+def _user_upload_dirs(user_id: str) -> List[Path]:
+    safe_uid = validate_safe_id(user_id, "user_id")
+    return [
+        Path("./data/uploads") / safe_uid,
+        _PROJECT_ROOT / "data" / "uploads" / safe_uid,
+    ]
+
+
+def _user_export_dir(user_id: str) -> Path:
+    safe_uid = validate_safe_id(user_id, "user_id")
+    d = Path("./data/exports") / safe_uid
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _user_qa_history_file(user_id: str) -> str:
+    safe_uid = validate_safe_id(user_id, "user_id")
+    os.makedirs("./data/qa_history", exist_ok=True)
+    return os.path.join("./data/qa_history", f"{safe_uid}.json")
+
+
+def _load_user_qa_history(user_id: str) -> List[Dict[str, Any]]:
+    qa_file = _user_qa_history_file(user_id)
+    if not os.path.exists(qa_file):
+        return []
+    try:
+        with open(qa_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_user_qa_history(user_id: str, qa_history: List[Dict[str, Any]]) -> None:
+    qa_file = _user_qa_history_file(user_id)
+    _atomic_write_json(qa_file, qa_history[-50:], _qa_history_lock)
+
+
+def _assert_task_owner(task_id: str, current_user: UserResponse) -> Dict[str, Any]:
+    task = tasks.get(task_id)
+    if not task or task.get("user_id") != current_user.id:
+        raise HTTPException(status_code=404, detail="任务不存在")
+    return task
 
 
 def _atomic_write_json(file_path: str, data, lock: threading.Lock):
@@ -143,17 +178,17 @@ def log_task_output(task_id: str, task_type: str, output_data: dict):
 
 # 服务实例
 report_service = ReportService()
-ppt_service = PPTService()
 file_service = FileService()
 
 
-def init_task(task_id: str):
+def init_task(task_id: str, user_id: Optional[str] = None):
     """初始化任务状态"""
     tasks[task_id] = {
+        "user_id": user_id,
         "status": "processing",
         "result": None,
         "error": None,
-        "created_at": datetime.now().isoformat(),
+        "created_at": now_shanghai_iso(),
         "logged": False  # 标记是否已打印过状态
     }
 
@@ -216,8 +251,8 @@ async def get_me(current_user: UserResponse = Depends(get_current_user)):
 
 
 @router.get("/auth/users", response_model=APIResponse)
-async def list_users(current_user: UserResponse = Depends(get_current_user)):
-    """列出所有用户"""
+async def list_users(current_user: UserResponse = Depends(get_admin_user)):
+    """列出所有用户（仅管理员）"""
     try:
         users = []
         for username, user_data in user_db.users.items():
@@ -226,6 +261,7 @@ async def list_users(current_user: UserResponse = Depends(get_current_user)):
                 "username": user_data["username"],
                 "email": user_data.get("email"),
                 "nickname": user_data.get("nickname"),
+                "role": resolve_user_role(user_data),
                 "created_at": user_data.get("created_at"),
                 "is_active": user_data.get("is_active", True)
             })
@@ -241,16 +277,23 @@ async def list_users(current_user: UserResponse = Depends(get_current_user)):
 
 # 报告相关接口
 @router.post("/reports/generate", response_model=APIResponse)
-async def generate_report(request: GenerateReportRequest, background_tasks: BackgroundTasks):
+async def generate_report(
+    request: GenerateReportRequest,
+    background_tasks: BackgroundTasks,
+    current_user: UserResponse = Depends(get_current_user),
+):
     """生成报告（异步：先返回任务ID，后台处理）"""
+    if request.file_path:
+        if resolve_within_any(request.file_path, _user_upload_dirs(current_user.id), deny_sensitive=True) is None:
+            raise HTTPException(status_code=400, detail="仅允许访问当前用户上传目录内的文件")
     task_id = str(uuid.uuid4())
 
     # 初始化任务状态
-    init_task(task_id)
+    init_task(task_id, user_id=current_user.id)
 
     # 定义后台任务（async：直接 await，不创建新事件循环）
     async def process_task(task_id: str, request_data: dict):
-        start_time = datetime.now()
+        start_time = now_shanghai()
         log_task_input(task_id, "报告生成", request_data)
 
         try:
@@ -263,17 +306,10 @@ async def generate_report(request: GenerateReportRequest, background_tasks: Back
                     "topic": request_data["topic"],
                     "mode": request_data["mode"],
                     "format": request_data["format"],
-                    "content": report_data["content"],
+                    "content": sanitize_output_references(report_data["content"]),
                     "sections": report_data.get("sections", []),
-                    "generated_at": datetime.now().isoformat()
+                    "generated_at": now_shanghai_iso()
                 }
-
-                # 记录完整报告内容到日志
-                logger.info(f"[报告生成任务 {task_id[:8]}] 报告生成完成，完整内容:")
-                logger.info(f"[报告生成任务 {task_id[:8]}] --- 报告开始 ---")
-                for line in report_data["content"].split("\n"):
-                    logger.info(f"[报告生成任务 {task_id[:8]}] {line}")
-                logger.info(f"[报告生成任务 {task_id[:8]}] --- 报告结束 ---")
             else:
                 tasks[task_id]["status"] = "failed"
                 tasks[task_id]["error"] = "报告生成失败"
@@ -284,7 +320,7 @@ async def generate_report(request: GenerateReportRequest, background_tasks: Back
             tasks[task_id]["error"] = str(e)
             logger.error(f"[报告生成任务 {task_id[:8]}] 报告生成异常: {str(e)}")
 
-        end_time = datetime.now()
+        end_time = now_shanghai()
         duration = (end_time - start_time).total_seconds()
         logger.info(f"[任务 {task_id[:8]}] 处理完成，耗时: {duration:.1f}秒")
         save_tasks()
@@ -298,6 +334,7 @@ async def generate_report(request: GenerateReportRequest, background_tasks: Back
         "file_path": request.file_path,
         "include_search": request.include_search,
         "additional_requirements": request.additional_requirements,
+        "user_id": current_user.id,
     }
     if request.date_range:
         request_data["date_range"] = {
@@ -316,9 +353,16 @@ async def generate_report(request: GenerateReportRequest, background_tasks: Back
 
 
 @router.post("/reports/generate/stream")
-async def generate_report_stream(request: GenerateReportRequest):
+async def generate_report_stream(
+    request: GenerateReportRequest,
+    current_user: UserResponse = Depends(get_current_user),
+):
     """流式生成报告（SSE）— 已迁移到 Agent Loop 引擎"""
     import json as _json
+
+    if request.file_path:
+        if resolve_within_any(request.file_path, _user_upload_dirs(current_user.id), deny_sensitive=True) is None:
+            raise HTTPException(status_code=400, detail="仅允许访问当前用户上传目录内的文件")
 
     async def event_generator():
         import time as _time
@@ -342,7 +386,7 @@ async def generate_report_stream(request: GenerateReportRequest):
         full_content = ""
 
         try:
-            async for event in engine.run(goal=goal, task_id=task_id, tool_group="report"):
+            async for event in engine.run(goal=goal, task_id=task_id, tool_group="report", user_id=current_user.id):
                 if event.type == "think_chunk" and event.content:
                     full_content += event.content
                     yield f"data: {_json.dumps({'type': 'chunk', 'content': event.content}, ensure_ascii=False)}\n\n"
@@ -369,12 +413,9 @@ async def generate_report_stream(request: GenerateReportRequest):
 
 
 @router.get("/reports/task/{task_id}", response_model=APIResponse)
-async def get_task_status(task_id: str):
+async def get_task_status(task_id: str, current_user: UserResponse = Depends(get_current_user)):
     """查询任务状态（不打印日志，减少轮询噪音）"""
-    if task_id not in tasks:
-        raise HTTPException(status_code=404, detail="任务不存在")
-
-    task = tasks[task_id]
+    task = _assert_task_owner(task_id, current_user)
 
     if task["status"] == "completed":
         return APIResponse(
@@ -401,16 +442,20 @@ async def get_task_status(task_id: str):
 
 
 @router.post("/reports/modify", response_model=APIResponse)
-async def modify_report(request: ModifyReportRequest, background_tasks: BackgroundTasks):
+async def modify_report(
+    request: ModifyReportRequest,
+    background_tasks: BackgroundTasks,
+    current_user: UserResponse = Depends(get_current_user),
+):
     """修改报告（异步：先返回任务ID，后台处理）"""
     task_id = str(uuid.uuid4())
 
     # 初始化任务状态
-    init_task(task_id)
+    init_task(task_id, user_id=current_user.id)
 
     # 定义后台任务（async：直接 await，不创建新事件循环）
     async def process_modify_task(task_id: str, request_data: dict):
-        start_time = datetime.now()
+        start_time = now_shanghai()
         log_task_input(task_id, "修改", request_data)
 
         try:
@@ -420,10 +465,9 @@ async def modify_report(request: ModifyReportRequest, background_tasks: Backgrou
                 report_data = result["report"]
                 tasks[task_id]["status"] = "completed"
                 tasks[task_id]["result"] = {
-                    "content": report_data["content"],
+                    "content": sanitize_output_references(report_data["content"]),
                     "sections": report_data.get("sections", [])
                 }
-                log_task_output(task_id, "修改", {"修改后内容": report_data["content"]})
             else:
                 tasks[task_id]["status"] = "failed"
                 tasks[task_id]["error"] = "报告修改失败"
@@ -434,7 +478,7 @@ async def modify_report(request: ModifyReportRequest, background_tasks: Backgrou
             tasks[task_id]["error"] = str(e)
             logger.error(f"[修改任务 {task_id[:8]}] 报告修改异常: {str(e)}")
 
-        end_time = datetime.now()
+        end_time = now_shanghai()
         duration = (end_time - start_time).total_seconds()
         logger.info(f"[修改任务 {task_id[:8]}] 处理完成，耗时: {duration:.1f}秒")
         save_tasks()
@@ -449,6 +493,7 @@ async def modify_report(request: ModifyReportRequest, background_tasks: Backgrou
             "modifications": request.modifications,
             "format": request.format.value,
             "search_context": request.search_context,
+            "user_id": current_user.id,
         }
     )
 
@@ -461,12 +506,9 @@ async def modify_report(request: ModifyReportRequest, background_tasks: Backgrou
 
 
 @router.get("/reports/modify/task/{task_id}", response_model=APIResponse)
-async def get_modify_task_status(task_id: str):
+async def get_modify_task_status(task_id: str, current_user: UserResponse = Depends(get_current_user)):
     """查询报告修改任务状态"""
-    if task_id not in tasks:
-        raise HTTPException(status_code=404, detail="任务不存在")
-
-    task = tasks[task_id]
+    task = _assert_task_owner(task_id, current_user)
 
     if task["status"] == "completed":
         return APIResponse(
@@ -493,78 +535,64 @@ async def get_modify_task_status(task_id: str):
 
 
 @router.post("/reports/ask", response_model=APIResponse)
-async def ask_question(request: AskQuestionRequest, background_tasks: BackgroundTasks):
+async def ask_question(
+    request: AskQuestionRequest,
+    background_tasks: BackgroundTasks,
+    current_user: UserResponse = Depends(get_current_user),
+):
     """基于报告提问（异步：先返回任务ID，后台处理）"""
     task_id = str(uuid.uuid4())
 
     # 初始化任务状态
-    init_task(task_id)
+    init_task(task_id, user_id=current_user.id)
 
     # 定义后台任务（async：直接 await，不创建新事件循环）
     async def process_ask_task(task_id: str, request_data: dict):
-        start_time = datetime.now()
+        start_time = now_shanghai()
         log_task_input(task_id, "问答", request_data)
 
         try:
             result = await _run_legacy_request(request_data)
 
             if result["success"]:
-                # 保存问答历史到本地文件（按 session_id 分组）
-                qa_history_file = "./data/qa_history.json"
-                os.makedirs("./data", exist_ok=True)
-
-                qa_history = []
-                if os.path.exists(qa_history_file):
-                    with open(qa_history_file, 'r', encoding='utf-8') as f:
-                        qa_history = json.load(f)
-
+                uid = request_data["user_id"]
+                clean_answer = sanitize_output_references(result["answer"])
+                qa_history = _load_user_qa_history(uid)
                 session_id = request_data.get("session_id", "")
 
-                # 查找是否已有同 session 的记录
                 existing = None
                 for item in qa_history:
                     if item.get("session_id") == session_id and session_id:
                         existing = item
                         break
 
+                now_iso = now_shanghai_iso()
                 if existing:
-                    # 追加到已有对话
-                    existing["messages"].append({
-                        "role": "user",
-                        "content": result["question"]
-                    })
-                    existing["messages"].append({
-                        "role": "assistant",
-                        "content": result["answer"]
-                    })
-                    existing["timestamp"] = datetime.now().isoformat()
+                    existing["messages"].append({"role": "user", "content": result["question"]})
+                    existing["messages"].append({"role": "assistant", "content": clean_answer})
+                    existing["timestamp"] = now_iso
                 else:
-                    # 新建对话记录
                     report_content = request_data.get("report", "")
                     qa_history.append({
                         "id": str(uuid.uuid4()),
+                        "user_id": uid,
                         "session_id": session_id or str(uuid.uuid4()),
-                        "report_topic": report_content if report_content else None,
+                        "report_topic": report_content[:100] if report_content else None,
                         "report_content": report_content,
                         "messages": [
                             {"role": "user", "content": result["question"]},
-                            {"role": "assistant", "content": result["answer"]}
+                            {"role": "assistant", "content": clean_answer}
                         ],
-                        "timestamp": datetime.now().isoformat()
+                        "timestamp": now_iso,
                     })
 
-                # 只保留最近50个对话
-                qa_history = qa_history[-50:]
-
-                with open(qa_history_file, 'w', encoding='utf-8') as f:
-                    json.dump(qa_history, f, ensure_ascii=False, indent=2)
+                _save_user_qa_history(uid, qa_history)
 
                 tasks[task_id]["status"] = "completed"
                 tasks[task_id]["result"] = {
                     "question": result["question"],
-                    "answer": result["answer"]
+                    "answer": clean_answer,
                 }
-                log_task_output(task_id, "问答", {"回答": result["answer"]})
             else:
                 tasks[task_id]["status"] = "failed"
                 tasks[task_id]["error"] = "回答生成失败"
@@ -575,7 +603,7 @@ async def ask_question(request: AskQuestionRequest, background_tasks: Background
             tasks[task_id]["error"] = str(e)
             logger.error(f"[问答任务 {task_id[:8]}] 回答生成异常: {str(e)}")
 
-        end_time = datetime.now()
+        end_time = now_shanghai()
         duration = (end_time - start_time).total_seconds()
         logger.info(f"[问答任务 {task_id[:8]}] 处理完成，耗时: {duration:.1f}秒")
         save_tasks()
@@ -589,7 +617,8 @@ async def ask_question(request: AskQuestionRequest, background_tasks: Background
             "question": request.question,
             "report": request.report,
             "session_id": request.session_id or "",
-            "messages": request.messages or []
+            "messages": request.messages or [],
+            "user_id": current_user.id,
         }
     )
 
@@ -602,12 +631,9 @@ async def ask_question(request: AskQuestionRequest, background_tasks: Background
 
 
 @router.get("/reports/ask/task/{task_id}", response_model=APIResponse)
-async def get_ask_task_status(task_id: str):
+async def get_ask_task_status(task_id: str, current_user: UserResponse = Depends(get_current_user)):
     """查询问答任务状态"""
-    if task_id not in tasks:
-        raise HTTPException(status_code=404, detail="任务不存在")
-
-    task = tasks[task_id]
+    task = _assert_task_owner(task_id, current_user)
 
     if task["status"] == "completed":
         return APIResponse(
@@ -634,7 +660,10 @@ async def get_ask_task_status(task_id: str):
 
 
 @router.post("/reports/ask/stream")
-async def ask_question_stream(request: AskQuestionRequest):
+async def ask_question_stream(
+    request: AskQuestionRequest,
+    current_user: UserResponse = Depends(get_current_user),
+):
     """流式问答（SSE）"""
     import json as _json
 
@@ -693,7 +722,7 @@ async def ask_question_stream(request: AskQuestionRequest):
 
 重要规则：
 - 如果报告内容足以回答问题，直接回答即可，不需要标注任何来源
-- 如果报告内容不足以完整回答问题，请在回答中明确说明"报告中未涉及以下内容"，然后基于你的知识补充回答
+- 如果报告内容不足以完整回答问题，请在回答中明确说明"报告中未涉及以下内容"；若用户询问不存在或虚构的论文，请直接说明无法提供，严禁编造任何内容或输出 `[论文标题]`、`DOI: [若有]` 等占位式参考文献行
 {history_text}
 报告内容：
 {report}
@@ -704,13 +733,8 @@ async def ask_question_stream(request: AskQuestionRequest):
 
         def _persist_qa_history(final_answer: str):
             try:
-                qa_history_file = "./data/qa_history.json"
-                os.makedirs("./data", exist_ok=True)
-                qa_history = []
-                if os.path.exists(qa_history_file):
-                    with open(qa_history_file, 'r', encoding='utf-8') as f:
-                        qa_history = _json.load(f)
-
+                clean_answer = sanitize_output_references(final_answer)
+                qa_history = _load_user_qa_history(current_user.id)
                 session_id = request.session_id or ""
                 existing = None
                 for item in qa_history:
@@ -718,24 +742,25 @@ async def ask_question_stream(request: AskQuestionRequest):
                         existing = item
                         break
 
+                now_iso = now_shanghai_iso()
                 if existing:
                     existing["messages"].append({"role": "user", "content": question})
-                    existing["messages"].append({"role": "assistant", "content": final_answer})
-                    existing["timestamp"] = datetime.now().isoformat()
+                    existing["messages"].append({"role": "assistant", "content": clean_answer})
+                    existing["timestamp"] = now_iso
                 else:
                     qa_history.append({
                         "id": str(uuid.uuid4()),
+                        "user_id": current_user.id,
                         "session_id": session_id or str(uuid.uuid4()),
-                        "report_topic": report if report else None,
+                        "report_topic": report[:100] if report else None,
                         "report_content": report,
                         "messages": [
                             {"role": "user", "content": question},
-                            {"role": "assistant", "content": final_answer}
+                            {"role": "assistant", "content": clean_answer}
                         ],
-                        "timestamp": datetime.now().isoformat()
+                        "timestamp": now_iso,
                     })
-                qa_history = qa_history[-50:]
-                _atomic_write_json(qa_history_file, qa_history, _qa_history_lock)
+                _save_user_qa_history(current_user.id, qa_history)
             except Exception as e:
                 logger.warning(f"[QA流式] 保存历史失败: {e}")
 
@@ -798,10 +823,10 @@ async def ask_question_stream(request: AskQuestionRequest):
 重要规则：
 - 只回答用户的问题，不要回答用户没问的内容
 - 正文中不要标注 [来源：xxx]，直接给出回答内容即可
-- 在回答末尾添加"## 参考来源"章节，列出你参考过的搜索结果链接，格式为：
+- 仅当你实际参考了有效搜索结果时，在回答末尾添加"## 参考来源"章节，格式为：
   1. **标题** — [查看原文](链接地址)
   2. **标题** — [查看原文](链接地址)
-  注意：只使用搜索结果中提供的原始链接，严禁编造任何 URL。不要重复相同的链接，每个链接只出现一次
+  注意：只使用搜索结果中提供的真实 http/https 原始链接，严禁编造任何 URL、严禁输出 `#` 假链接、无证据时严禁输出占位式参考文献行。每个链接只出现一次
 - 如果报告和搜索结果有冲突，以搜索结果为准
 - 回答要简洁、直接，不要添加无关的延伸内容
 - 如果搜索结果与问题无关，忽略它们，直接基于报告和你的知识回答
@@ -861,17 +886,23 @@ async def ask_question_stream(request: AskQuestionRequest):
 async def export_report(
     content: str = Body(...),
     format: ReportFormat = Body(default=ReportFormat.MARKDOWN),
-    filename: Optional[str] = Body(default=None)
+    filename: Optional[str] = Body(default=None),
+    current_user: UserResponse = Depends(get_current_user),
 ):
-    """导出报告"""
+    """导出报告（按用户目录隔离）"""
     try:
+        ts_name = f"report_{now_shanghai().strftime('%Y%m%d_%H%M%S')}"
         if not filename:
-            filename = f"report_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-        safe_name = sanitize_filename(filename, default=f"report_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
+            filename = ts_name
+        safe_name = sanitize_filename(filename, default=ts_name)
 
-        file_path = await report_service.export_report(content, format, safe_name)
+        file_path = await report_service.export_report(
+            content,
+            format,
+            safe_name,
+            subdir=current_user.id,
+        )
 
-        # format.value 是 "markdown"/"word"/"pdf"，但实际文件扩展名是 "md"/"docx"/"pdf"
         EXT_MAP = {"markdown": "md", "word": "docx", "pdf": "pdf"}
         real_ext = EXT_MAP.get(format.value, format.value)
 
@@ -890,11 +921,14 @@ async def export_report(
 
 
 @router.get("/reports/download/{filename}")
-async def download_report(filename: str):
-    """下载报告文件"""
+async def download_report(
+    filename: str,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """下载当前用户的报告文件"""
     safe_name = os.path.basename(filename)
     try:
-        resolved = safe_resolve_under("./data/exports", safe_name)
+        resolved = safe_resolve_under(_user_export_dir(current_user.id), safe_name)
     except ValueError:
         raise HTTPException(status_code=400, detail="非法文件名")
     if not resolved.exists() or not resolved.is_file():
@@ -907,194 +941,21 @@ async def download_report(filename: str):
     )
 
 
-@router.post("/ppt/generate", response_model=APIResponse)
-async def generate_ppt(request: GeneratePPTRequest, background_tasks: BackgroundTasks):
-    """生成PPT（异步：先返回任务ID，后台处理）"""
-    task_id = str(uuid.uuid4())
-
-    # 初始化任务状态
-    init_task(task_id)
-
-    # 定义后台任务（async：直接 await，不创建新事件循环）
-    async def process_ppt_task(task_id: str, request_data: dict):
-        start_time = datetime.now()
-        log_task_input(task_id, "PPT", request_data)
-
-        try:
-            result = await _run_legacy_request(request_data)
-
-            if result["success"]:
-                ppt_data = result["ppt"]
-
-                # PPTAgent V2 已直接生成 PPTX 文件
-                pptx_path = ppt_data.get("pptx_path", "")
-
-                # 下载链接只使用文件名（相对于 ./data/ppt/）
-                download_filename = ""
-                if pptx_path:
-                    download_filename = os.path.basename(pptx_path)
-
-                tasks[task_id]["status"] = "completed"
-                tasks[task_id]["result"] = {
-                    "pptx_path": pptx_path,
-                    "template": ppt_data.get("template", request_data.get("template", "default")),
-                    "style": ppt_data.get("style", request_data.get("style", "professional")),
-                    "download_url": f"/api/ppt/download/{download_filename}" if download_filename else ""
-                }
-                log_task_output(task_id, "PPT", {"PPTX": pptx_path, "下载链接": f"/api/ppt/download/{download_filename}" if download_filename else ""})
-            else:
-                tasks[task_id]["status"] = "failed"
-                tasks[task_id]["error"] = "PPT生成失败"
-                logger.error(f"[PPT任务 {task_id[:8]}] PPT生成失败")
-
-        except Exception as e:
-            tasks[task_id]["status"] = "failed"
-            tasks[task_id]["error"] = str(e)
-            logger.error(f"[PPT任务 {task_id[:8]}] PPT生成异常: {str(e)}")
-
-        end_time = datetime.now()
-        duration = (end_time - start_time).total_seconds()
-        logger.info(f"[PPT任务 {task_id[:8]}] 处理完成，耗时: {duration:.1f}秒")
-        save_tasks()
-
-    # 添加后台任务
-    background_tasks.add_task(
-        process_ppt_task,
-        task_id,
-        {
-            "action": "generate_ppt",
-            "report_content": request.report_content,
-            "template": request.template,
-            "style": request.style.value,
-            "options": request.options.model_dump() if request.options else {}
-        }
-    )
-
-    logger.info(f"[PPT任务 {task_id[:8]}] 任务已提交")
-    return APIResponse(
-        success=True,
-        data={"task_id": task_id},
-        message="PPT生成任务已提交，正在处理中"
-    )
-
-
-@router.get("/ppt/task/{task_id}", response_model=APIResponse)
-async def get_ppt_task_status(task_id: str):
-    """查询PPT生成任务状态"""
-    if task_id not in tasks:
-        raise HTTPException(status_code=404, detail="任务不存在")
-
-    task = tasks[task_id]
-
-    if task["status"] == "completed":
-        return APIResponse(
-            success=True,
-            data={
-                "status": "completed",
-                "result": task["result"]
-            },
-            message="PPT生成任务已完成"
-        )
-    elif task["status"] == "failed":
-        return APIResponse(
-            success=False,
-            data={"status": "failed"},
-            error=task["error"],
-            message="PPT生成任务失败"
-        )
-    else:
-        return APIResponse(
-            success=True,
-            data={"status": "processing"},
-            message="PPT生成任务处理中"
-        )
-
-
-@router.get("/ppt/templates", response_model=APIResponse)
-async def list_ppt_templates():
-    """获取可用的PPT模板列表"""
-    try:
-        templates = await ppt_service.list_templates()
-        return APIResponse(
-            success=True,
-            data=templates,
-            message="获取模板列表成功"
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.get("/ppt/list", response_model=APIResponse)
-async def list_generated_ppt():
-    """获取已生成的PPT列表"""
-    ppt_dirs = _get_ppt_dirs()
-    if not ppt_dirs:
-        return APIResponse(success=True, data={"files": [], "total": 0})
-
-    seen_filenames = set()
-    files = []
-    for ppt_dir in ppt_dirs:
-        for f in os.listdir(ppt_dir):
-            if f.endswith(".pptx") and not f.startswith("~$") and f not in seen_filenames:
-                seen_filenames.add(f)
-                file_path = os.path.join(ppt_dir, f)
-                stat = os.stat(file_path)
-                files.append({
-                    "filename": f,
-                    "size": stat.st_size,
-                    "created_at": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
-                    "download_url": f"/api/ppt/download/{f}"
-                })
-
-    # 按修改时间倒序排列
-    files.sort(key=lambda x: x["created_at"], reverse=True)
-
-    return APIResponse(
-        success=True,
-        data={"files": files, "total": len(files)}
-    )
-
-
-@router.get("/ppt/download/{filename:path}")
-async def download_ppt(filename: str):
-    """下载PPT文件（严格限制在 PPT 输出目录内）"""
-    if not filename or not filename.strip():
-        raise HTTPException(status_code=404, detail="文件名不能为空")
-    if ".." in filename.replace("\\", "/").split("/") or Path(filename).is_absolute():
-        raise HTTPException(status_code=400, detail="非法文件路径")
-
-    file_path = None
-    for ppt_dir in _get_ppt_dirs():
-        try:
-            candidate = safe_resolve_under(ppt_dir, filename)
-        except ValueError:
-            continue
-        if candidate.exists() and candidate.is_file():
-            file_path = str(candidate)
-            break
-    if not file_path:
-        raise HTTPException(status_code=404, detail="文件不存在")
-
-    download_name = Path(file_path).name
-
-    return FileResponse(
-        path=file_path,
-        filename=download_name,
-        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation"
-    )
-
-
 @router.post("/search", response_model=APIResponse)
-async def search(request: SearchRequest, background_tasks: BackgroundTasks):
+async def search(
+    request: SearchRequest,
+    background_tasks: BackgroundTasks,
+    current_user: UserResponse = Depends(get_current_user),
+):
     """网络搜索（异步：先返回任务ID，后台处理）"""
     task_id = str(uuid.uuid4())
 
     # 初始化任务状态
-    init_task(task_id)
+    init_task(task_id, user_id=current_user.id)
 
     # 定义后台任务（async：直接 await，不创建新事件循环）
     async def process_search_task(task_id: str, request_data: dict):
-        start_time = datetime.now()
+        start_time = now_shanghai()
         log_task_input(task_id, "搜索", request_data)
 
         try:
@@ -1103,10 +964,6 @@ async def search(request: SearchRequest, background_tasks: BackgroundTasks):
             if result["success"]:
                 tasks[task_id]["status"] = "completed"
                 tasks[task_id]["result"] = result["search_results"]
-                log_task_output(task_id, "搜索", {
-                    "结果数量": len(result['search_results'].get('results', [])),
-                    "搜索结果": result["search_results"]
-                })
             else:
                 tasks[task_id]["status"] = "failed"
                 tasks[task_id]["error"] = "搜索失败"
@@ -1117,7 +974,7 @@ async def search(request: SearchRequest, background_tasks: BackgroundTasks):
             tasks[task_id]["error"] = str(e)
             logger.error(f"[搜索任务 {task_id[:8]}] 搜索异常: {str(e)}")
 
-        end_time = datetime.now()
+        end_time = now_shanghai()
         duration = (end_time - start_time).total_seconds()
         logger.info(f"[搜索任务 {task_id[:8]}] 处理完成，耗时: {duration:.1f}秒")
         save_tasks()
@@ -1143,12 +1000,9 @@ async def search(request: SearchRequest, background_tasks: BackgroundTasks):
 
 
 @router.get("/search/task/{task_id}", response_model=APIResponse)
-async def get_search_task_status(task_id: str):
+async def get_search_task_status(task_id: str, current_user: UserResponse = Depends(get_current_user)):
     """查询搜索任务状态"""
-    if task_id not in tasks:
-        raise HTTPException(status_code=404, detail="任务不存在")
-
-    task = tasks[task_id]
+    task = _assert_task_owner(task_id, current_user)
 
     if task["status"] == "completed":
         return APIResponse(
@@ -1178,8 +1032,11 @@ MAX_UPLOAD_SIZE_BYTES = 50 * 1024 * 1024  # 50MB
 
 
 @router.post("/documents/upload", response_model=APIResponse)
-async def upload_document(file: UploadFile = File(...)):
-    """上传文档"""
+async def upload_document(
+    file: UploadFile = File(...),
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """上传文档（按用户目录隔离）"""
     try:
         if not file.filename:
             raise HTTPException(status_code=400, detail="文件名不能为空")
@@ -1197,8 +1054,8 @@ async def upload_document(file: UploadFile = File(...)):
         if file.size is not None and file.size > MAX_UPLOAD_SIZE_BYTES:
             raise HTTPException(status_code=413, detail="文件过大，最大支持 50MB")
 
-        # 保存文件
-        file_path = await file_service.save_upload_file(file)
+        # 保存到当前用户隔离目录
+        file_path = await file_service.save_upload_file(file, subdir=current_user.id)
         actual_size = os.path.getsize(file_path) if os.path.exists(file_path) else (file.size or 0)
         if actual_size > MAX_UPLOAD_SIZE_BYTES:
             try:
@@ -1207,15 +1064,7 @@ async def upload_document(file: UploadFile = File(...)):
                 pass
             raise HTTPException(status_code=413, detail="文件过大，最大支持 50MB")
 
-        # 读取文件内容用于日志
-        try:
-            with open(file_path, "r", encoding="utf-8") as f:
-                file_content = f.read()
-            content_preview = file_content[:500] + ("..." if len(file_content) > 500 else "")
-        except Exception:
-            content_preview = "(二进制文件，无法预览)"
-        logger.info(f"[上传] 文件名: {file.filename} | 大小: {actual_size} 字节 | 路径: {file_path}")
-        logger.info(f"[上传] 文件内容预览:\n{content_preview}")
+        logger.info(f"[上传] user={current_user.username} | 文件名: {file.filename} | 大小: {actual_size} 字节")
 
         return APIResponse(
             success=True,
@@ -1235,19 +1084,22 @@ async def upload_document(file: UploadFile = File(...)):
 
 
 @router.post("/documents/analyze", response_model=APIResponse)
-async def analyze_document(request: AnalyzeDocumentRequest, background_tasks: BackgroundTasks):
+async def analyze_document(
+    request: AnalyzeDocumentRequest,
+    background_tasks: BackgroundTasks,
+    current_user: UserResponse = Depends(get_current_user),
+):
     """分析文档（异步：先返回任务ID，后台处理）"""
-    allowed_uploads = [Path("./data/uploads"), _PROJECT_ROOT / "data" / "uploads"]
-    if resolve_within_any(request.file_path, allowed_uploads, deny_sensitive=True) is None:
-        raise HTTPException(status_code=400, detail="仅允许分析上传目录内的文档")
+    if resolve_within_any(request.file_path, _user_upload_dirs(current_user.id), deny_sensitive=True) is None:
+        raise HTTPException(status_code=400, detail="仅允许分析当前用户上传目录内的文档")
     task_id = str(uuid.uuid4())
 
     # 初始化任务状态
-    init_task(task_id)
+    init_task(task_id, user_id=current_user.id)
 
     # 定义后台任务（async：直接 await，不创建新事件循环）
     async def process_analyze_task(task_id: str, request_data: dict):
-        start_time = datetime.now()
+        start_time = now_shanghai()
         log_task_input(task_id, "分析", request_data)
 
         try:
@@ -1256,7 +1108,6 @@ async def analyze_document(request: AnalyzeDocumentRequest, background_tasks: Ba
             if result["success"]:
                 tasks[task_id]["status"] = "completed"
                 tasks[task_id]["result"] = result["analysis"]
-                log_task_output(task_id, "分析", {"分析结果": result["analysis"]})
             else:
                 tasks[task_id]["status"] = "failed"
                 tasks[task_id]["error"] = "文档分析失败"
@@ -1269,7 +1120,7 @@ async def analyze_document(request: AnalyzeDocumentRequest, background_tasks: Ba
             logger.error(f"[分析任务 {task_id[:8]}] 文档分析异常: {str(e)}")
             logger.error(f"[分析任务 {task_id[:8]}] 堆栈:\n{traceback.format_exc()}")
 
-        end_time = datetime.now()
+        end_time = now_shanghai()
         duration = (end_time - start_time).total_seconds()
         logger.info(f"[分析任务 {task_id[:8]}] 处理完成，耗时: {duration:.1f}秒")
         save_tasks()
@@ -1295,12 +1146,9 @@ async def analyze_document(request: AnalyzeDocumentRequest, background_tasks: Ba
 
 
 @router.get("/documents/analyze/task/{task_id}", response_model=APIResponse)
-async def get_analyze_task_status(task_id: str):
+async def get_analyze_task_status(task_id: str, current_user: UserResponse = Depends(get_current_user)):
     """查询文档分析任务状态"""
-    if task_id not in tasks:
-        raise HTTPException(status_code=404, detail="任务不存在")
-
-    task = tasks[task_id]
+    task = _assert_task_owner(task_id, current_user)
 
     if task["status"] == "completed":
         return APIResponse(
@@ -1327,20 +1175,17 @@ async def get_analyze_task_status(task_id: str):
 
 
 @router.get("/history", response_model=APIResponse)
-async def get_history(limit: Optional[int] = None):
-    """获取历史记录"""
+async def get_history(
+    limit: Optional[int] = None,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """获取当前用户的历史记录"""
     try:
-        history = _get_default_memory_manager().conversation_memory.get_history(limit)
-
-        # 从本地存储读取问答历史
-        qa_history_file = "./data/qa_history.json"
-        qa_history = []
-        if os.path.exists(qa_history_file):
-            with open(qa_history_file, 'r', encoding='utf-8') as f:
-                qa_history = json.load(f)
+        history = _get_user_memory_manager(current_user.id).conversation_memory.get_history(limit)
+        qa_history = _load_user_qa_history(current_user.id)
 
         # 按时间倒序排列，最新的在前
-        qa_history.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
+        qa_history.sort(key=lambda x: parse_iso_to_epoch(x.get("timestamp")), reverse=True)
 
         return APIResponse(
             success=True,
@@ -1357,23 +1202,20 @@ async def get_history(limit: Optional[int] = None):
 
 
 @router.post("/history/save-qa", response_model=APIResponse)
-async def save_qa_history(request: Request):
-    """保存问答历史（Agent Loop 路径使用）"""
+async def save_qa_history(
+    request: Request,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """保存当前用户的问答历史（Agent Loop 路径使用）"""
     try:
         body = await request.json()
         question = body.get("question", "")
-        answer = body.get("answer", "")
+        answer = sanitize_output_references(body.get("answer", ""))
         report_content = body.get("report_content", "")
         session_id = body.get("session_id", "")
 
-        qa_history_file = "./data/qa_history.json"
-        os.makedirs("./data", exist_ok=True)
-        qa_history = []
-        if os.path.exists(qa_history_file):
-            with open(qa_history_file, 'r', encoding='utf-8') as f:
-                qa_history = json.load(f)
+        qa_history = _load_user_qa_history(current_user.id)
 
-        # 查找是否已有同 session 的记录
         existing = None
         if session_id:
             for item in qa_history:
@@ -1381,44 +1223,72 @@ async def save_qa_history(request: Request):
                     existing = item
                     break
 
+        now_iso = now_shanghai_iso()
         if existing:
             msgs = existing["messages"]
-            # 避免重复添加：只追加尚未存在的消息
             if question and not (msgs and msgs[-1].get("role") == "user" and msgs[-1].get("content") == question):
                 msgs.append({"role": "user", "content": question})
             if answer and not (msgs and msgs[-1].get("role") == "assistant" and msgs[-1].get("content") == answer):
                 msgs.append({"role": "assistant", "content": answer})
-            existing["timestamp"] = datetime.now().isoformat()
+            existing["timestamp"] = now_iso
+            record_id = existing.get("id")
         else:
             messages = []
             if question:
                 messages.append({"role": "user", "content": question})
             if answer:
                 messages.append({"role": "assistant", "content": answer})
+            record_id = str(uuid.uuid4())
             qa_history.append({
-                "id": str(uuid.uuid4()),
+                "id": record_id,
+                "user_id": current_user.id,
                 "session_id": session_id or str(uuid.uuid4()),
                 "report_topic": report_content[:100] if report_content else None,
                 "report_content": report_content,
                 "messages": messages,
-                "timestamp": datetime.now().isoformat()
+                "timestamp": now_iso,
             })
 
-        qa_history = qa_history[-50:]
-        with open(qa_history_file, 'w', encoding='utf-8') as f:
-            json.dump(qa_history, f, ensure_ascii=False, indent=2)
-
-        return APIResponse(success=True, message="保存问答历史成功")
+        _save_user_qa_history(current_user.id, qa_history)
+        return APIResponse(success=True, data={"id": record_id}, message="保存问答历史成功")
     except Exception as e:
         logger.warning(f"[QA历史] 保存失败: {e}")
         return APIResponse(success=False, message=f"保存失败: {str(e)}")
 
 
-@router.get("/memory/search", response_model=APIResponse)
-async def search_memory(query: str, n_results: int = 5):
-    """搜索记忆"""
+@router.delete("/history/qa/{qa_id}", response_model=APIResponse)
+async def delete_qa_history(
+    qa_id: str,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """删除当前用户的单条问答历史记录（支持按 id 或 session_id 匹配）"""
     try:
-        memory_manager = _get_default_memory_manager()
+        safe_id = validate_safe_id(qa_id, "qa_id")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    qa_history = _load_user_qa_history(current_user.id)
+    new_history = [
+        item for item in qa_history
+        if item.get("id") != safe_id and item.get("session_id") != safe_id
+    ]
+    if len(new_history) == len(qa_history):
+        raise HTTPException(status_code=404, detail="问答记录不存在")
+
+    _save_user_qa_history(current_user.id, new_history)
+    log_audit_event("delete_qa_history", current_user, f"qa:{safe_id}")
+    return APIResponse(success=True, message="问答记录删除成功")
+
+
+@router.get("/memory/search", response_model=APIResponse)
+async def search_memory(
+    query: str,
+    n_results: int = 5,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """搜索当前用户记忆"""
+    try:
+        memory_manager = _get_user_memory_manager(current_user.id)
         memories = memory_manager.search_memory(query, n_results)
         results = [
             {
@@ -1441,10 +1311,10 @@ async def search_memory(query: str, n_results: int = 5):
 
 
 @router.post("/memory/save", response_model=APIResponse)
-async def save_memory():
-    """保存记忆"""
+async def save_memory(current_user: UserResponse = Depends(get_current_user)):
+    """保存当前用户记忆"""
     try:
-        _get_default_memory_manager().save_state()
+        _get_user_memory_manager(current_user.id).save_state()
 
         return APIResponse(
             success=True,
@@ -1456,24 +1326,32 @@ async def save_memory():
 
 
 @router.get("/health")
-async def health_check():
-    """结构化健康检查"""
+async def health_check(probe: bool = False):
+    """结构化健康检查（含带缓存的真实 LLM 探活）"""
     engine = _get_agent_loop_engine()
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    llm = _get_default_llm()
+    llm_health = await llm.check_health(force=probe)
     tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
+    tavily_ok = bool(tavily_key and not tavily_key.startswith("your_"))
+    data_writable = os.access("./data", os.W_OK)
     active_tasks = sum(
         1 for t in tasks.values()
         if isinstance(t, dict) and t.get("status") in ("processing", "running")
     )
+    overall = "healthy" if (data_writable and llm_health.get("reachable")) else "degraded"
     return {
-        "status": "healthy",
-        "timestamp": datetime.now().isoformat(),
+        "status": overall,
+        "timestamp": now_shanghai_iso(),
         "checks": {
-            "llm_configured": bool(api_key and not api_key.startswith("your_")),
-            "tavily_configured": bool(tavily_key and not tavily_key.startswith("your_")),
+            "llm_configured": llm_health.get("configured", False),
+            "llm_reachable": llm_health.get("reachable", False),
+            "llm_provider": llm_health.get("provider"),
+            "llm_error": llm_health.get("error"),
+            "llm_checked_at": llm_health.get("checked_at"),
+            "tavily_configured": tavily_ok,
             "tools_registered": len(engine.tool_registry.get_all_tools()),
             "active_tasks": active_tasks,
-            "data_dir_writable": os.access("./data", os.W_OK),
+            "data_dir_writable": data_writable,
         },
     }
 
@@ -1488,15 +1366,19 @@ class SaveReportRequest(BaseModel):
 
 
 @router.post("/reports/save", response_model=APIResponse)
-async def save_report(request: SaveReportRequest):
-    """保存报告到本地存储（支持附带学术研究模式、arXiv 列表、引用核验与 BibTeX 元数据）"""
+async def save_report(
+    request: SaveReportRequest,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """保存报告到本地存储（按用户隔离，附带学术研究模式、arXiv 列表、引用核验与 BibTeX 元数据）"""
     try:
         report_id = await report_storage.save_report(
             topic=request.topic,
-            content=request.content,
+            content=sanitize_output_references(request.content),
             format=request.format,
             mode=request.mode,
             metadata=request.metadata,
+            user_id=current_user.id,
         )
         return APIResponse(
             success=True,
@@ -1508,10 +1390,14 @@ async def save_report(request: SaveReportRequest):
 
 
 @router.get("/reports/list", response_model=APIResponse)
-async def list_reports(limit: int = 50, offset: int = 0):
-    """列出所有报告"""
+async def list_reports(
+    limit: int = 50,
+    offset: int = 0,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """列出当前用户的报告"""
     try:
-        reports = await report_storage.list_reports(limit=limit, offset=offset)
+        reports = await report_storage.list_reports(limit=limit, offset=offset, user_id=current_user.id)
         return APIResponse(
             success=True,
             data=reports,
@@ -1522,10 +1408,13 @@ async def list_reports(limit: int = 50, offset: int = 0):
 
 
 @router.get("/reports/{report_id}", response_model=APIResponse)
-async def get_report(report_id: str):
-    """获取报告详情"""
+async def get_report(
+    report_id: str,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """获取当前用户的报告详情"""
     try:
-        report = await report_storage.get_report(report_id)
+        report = await report_storage.get_report(report_id, user_id=current_user.id)
         if not report:
             raise HTTPException(status_code=404, detail="报告不存在")
 
@@ -1543,13 +1432,17 @@ async def get_report(report_id: str):
 
 
 @router.delete("/reports/{report_id}", response_model=APIResponse)
-async def delete_report(report_id: str):
-    """删除报告"""
+async def delete_report(
+    report_id: str,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """删除当前用户的报告（记录审计日志）"""
     try:
-        success = await report_storage.delete_report(report_id)
+        success = await report_storage.delete_report(report_id, user_id=current_user.id)
         if not success:
             raise HTTPException(status_code=404, detail="报告不存在")
 
+        log_audit_event("delete_report", current_user, f"report:{report_id}")
         return APIResponse(
             success=True,
             message="报告删除成功"
@@ -1562,11 +1455,15 @@ async def delete_report(report_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# ==================== 日志相关接口 ====================
+# ==================== 日志相关接口（仅管理员） ====================
 
 @router.get("/logs", response_model=APIResponse)
-async def get_logs(lines: int = 200, log_type: str = "backend"):
-    """获取日志内容（有界尾部读取，避免大文件占满内存）"""
+async def get_logs(
+    lines: int = 200,
+    log_type: str = "backend",
+    current_user: UserResponse = Depends(get_admin_user),
+):
+    """获取脱敏日志内容（仅管理员，有界尾部读取，隐藏真实绝对路径并压缩原始 JSON）"""
     try:
         lines = max(1, min(lines, 5000))
         project_root = Path(__file__).resolve().parent.parent.parent
@@ -1586,7 +1483,7 @@ async def get_logs(lines: int = 200, log_type: str = "backend"):
                     success=True,
                     data={
                         "lines": [],
-                        "file": str(log_file),
+                        "file": log_file.name,
                         "exists": False,
                         "total_lines": 0,
                         "showing": 0,
@@ -1599,14 +1496,14 @@ async def get_logs(lines: int = 200, log_type: str = "backend"):
         with open(log_file, 'r', encoding='utf-8', errors='ignore') as f:
             for raw_line in f:
                 total_lines += 1
-                tail.append(raw_line.rstrip('\r\n'))
+                tail.append(sanitize_log_line(raw_line.rstrip('\r\n')))
         last_lines = list(tail)
 
         return APIResponse(
             success=True,
             data={
                 "lines": last_lines,
-                "file": str(log_file),
+                "file": log_file.name,
                 "exists": True,
                 "total_lines": total_lines,
                 "showing": len(last_lines),
@@ -1639,18 +1536,15 @@ def _get_agent_loop_engine():
     return _agent_loop_engine
 
 
-def _get_default_user_id() -> str:
-    return "default_user"
-
-
 def _get_default_llm():
     from core.llm import get_llm
     return get_llm()
 
 
-def _get_default_memory_manager():
+def _get_user_memory_manager(user_id: str):
     from core.memory import get_memory_manager
-    return get_memory_manager(_get_default_user_id())
+    safe_uid = validate_safe_id(user_id, "user_id")
+    return get_memory_manager(safe_uid)
 
 
 async def _run_agent_loop_goal(
@@ -1658,11 +1552,12 @@ async def _run_agent_loop_goal(
     tool_group: str,
     max_loops: int = 20,
     include_tool_outputs: bool = False,
+    user_id: Optional[str] = None,
 ) -> str:
     engine = _get_agent_loop_engine()
     task_id = str(uuid.uuid4())[:8]
     final_result = ""
-    tool_results = []  # 收集工具返回值（仅 PPT 路径提取时按需附加）
+    tool_results = []
     engine.tool_registry.set_task_context(task_id, no_interactive=True)
     try:
         async for event in engine.run(
@@ -1670,6 +1565,7 @@ async def _run_agent_loop_goal(
             task_id=task_id,
             tool_group=tool_group,
             max_loops=max_loops,
+            user_id=user_id,
         ):
             if event.type == "done" and event.result:
                 final_result = event.result
@@ -1684,50 +1580,21 @@ async def _run_agent_loop_goal(
     return final_result or "Task completed"
 
 
-def _extract_pptx_path(result_text: str) -> str:
-    if not result_text:
-        return ""
-
-    try:
-        parsed = json.loads(result_text)
-    except json.JSONDecodeError:
-        parsed = None
-
-    if isinstance(parsed, dict):
-        pptx_path = parsed.get("pptx_path", "")
-        if isinstance(pptx_path, str):
-            return pptx_path
-
-    import re as _re
-    # 兼容 Windows 盘符路径（含反斜杠或正斜杠）、Unix 绝对路径以及相对 data/ppt 路径
-    patterns = [
-        r'([A-Za-z]:[\\/][^\r\n"\'<>|]+?\.pptx)',
-        r'(\.?/[^\s"\'<>|]+?\.pptx)',
-        r'([^\s"\'<>|\\/]+\.pptx)',
-    ]
-    for pattern in patterns:
-        match = _re.search(pattern, result_text)
-        if match:
-            return match.group(1).strip()
-    return ""
-
-
 async def _run_legacy_request(request: dict) -> dict:
     action = request.get("action", "")
+    user_id = request.get("user_id")
 
     if action == "generate_report":
         mode = request.get("mode", "ai")
         topic = request.get("topic", "")
         file_path = request.get("file_path", "")
         if file_path and mode == "document":
-            # 文档模式：直接读文件内容生成报告，不要搜索
             goal = (
                 f"使用 read_file 工具读取文件 {file_path}，"
                 f"然后严格基于文件内容生成一份关于「{topic}」的详细报告。"
                 f"重要：只使用文件内容，不要调用 web_search 搜索互联网。"
             )
         elif file_path:
-            # 有文件但需要补充搜索：先读文件，再搜索补充
             goal = (
                 f"首先使用 read_file 工具读取文件 {file_path}，"
                 f"然后基于文件内容，搜索补充信息，生成关于「{topic}」的详细报告。\n\n"
@@ -1741,35 +1608,15 @@ async def _run_legacy_request(request: dict) -> dict:
             )
         if request.get("additional_requirements"):
             goal += f" Requirements: {request.get('additional_requirements')}"
-        result = await _run_agent_loop_goal(goal, "report", max_loops=10)
+        result = await _run_agent_loop_goal(goal, "report", max_loops=10, user_id=user_id)
         return {"success": True, "report": {"content": result, "sections": []}}
 
     if action == "ask_question":
         question = request.get("question", "")
         report = request.get("report", "")
         goal = f"Answer based on report:\n\n{report}\n\nQuestion: {question}"
-        result = await _run_agent_loop_goal(goal, "qa", max_loops=10)
+        result = await _run_agent_loop_goal(goal, "qa", max_loops=10, user_id=user_id)
         return {"success": True, "question": question, "answer": result}
-
-    if action == "generate_ppt":
-        report_content = request.get("report_content", "")
-        template = request.get("template", "default")
-        style = request.get("style", "professional")
-        options = request.get("options") or {}
-        options_hint = f"\n模板: {template}\n风格: {style}"
-        if options:
-            options_hint += f"\n额外配置: {json.dumps(options, ensure_ascii=False)}"
-        goal = f"请调用 generate_ppt 工具根据以下报告内容生成 PPT：{options_hint}\n\n{report_content}"
-        result = await _run_agent_loop_goal(goal, "ppt", max_loops=6, include_tool_outputs=True)
-        return {
-            "success": True,
-            "ppt": {
-                "pptx_path": _extract_pptx_path(result),
-                "template": template,
-                "style": style,
-                "content": result,
-            },
-        }
 
     if action == "search":
         from agents import SearchAgent, Task, TaskType
@@ -1805,7 +1652,7 @@ async def _run_legacy_request(request: dict) -> dict:
         report = request.get("report", "")
         modifications = request.get("modifications", "")
         goal = f"Modify the following report based on these instructions:\n\n{modifications}\n\nReport:\n{report}"
-        result = await _run_agent_loop_goal(goal, "report", max_loops=10)
+        result = await _run_agent_loop_goal(goal, "report", max_loops=10, user_id=user_id)
         return {"success": True, "report": {"content": result, "sections": []}}
 
     raise ValueError(f"Unsupported action: {action}")
@@ -1847,14 +1694,23 @@ async def _multi_search(search_queries: List[str], num_results: int = 3) -> List
 
 
 @router.post("/agent-loop/run", response_model=AgentLoopRunResponse)
-async def agent_loop_run(request: AgentLoopRunRequest, background_tasks: BackgroundTasks):
+async def agent_loop_run(
+    request: AgentLoopRunRequest,
+    background_tasks: BackgroundTasks,
+    current_user: UserResponse = Depends(get_current_user),
+):
     from services.paper_service import normalize_arxiv_id, strip_arxiv_version
 
     engine = _get_agent_loop_engine()
     task_id = str(uuid.uuid4())[:8]
 
-    # 校验并归一化上传文件路径列表（防止路径穿越）
-    allowed_uploads = [Path("./data/uploads"), _PROJECT_ROOT / "data" / "uploads"]
+    if request.topic and len(request.topic.strip()) > 500:
+        raise HTTPException(status_code=400, detail="研究主题长度不能超过 500 个字符")
+    if request.additional_requirements and len(request.additional_requirements) > 2000:
+        raise HTTPException(status_code=400, detail="额外分析要求长度不能超过 2000 个字符")
+
+    # 校验并归一化上传文件路径列表（强制限制在当前用户上传目录内）
+    allowed_uploads = _user_upload_dirs(current_user.id)
     resolved_files: List[str] = []
     raw_files: List[str] = []
     if request.file_path:
@@ -1865,7 +1721,7 @@ async def agent_loop_run(request: AgentLoopRunRequest, background_tasks: Backgro
     for fp in raw_files:
         resolved = resolve_within_any(fp, allowed_uploads, deny_sensitive=True)
         if resolved is None:
-            raise HTTPException(status_code=400, detail="仅允许访问上传目录内的文件")
+            raise HTTPException(status_code=400, detail="仅允许访问当前用户上传目录内的文件")
         resolved_files.append(str(resolved))
 
     # 严格校验 arXiv ID 列表（防止 SSRF 与非法注入）
@@ -1880,8 +1736,16 @@ async def agent_loop_run(request: AgentLoopRunRequest, background_tasks: Backgro
         if clean_id not in clean_arxiv_ids:
             clean_arxiv_ids.append(clean_id)
 
+    # H3 后端强制拦截：多篇对比模式至少需要 2 篇真实论文来源，避免空篮启动浪费 LLM 额度
+    normalized_mode = (request.research_mode or "").strip().lower()
+    if normalized_mode == "paper_compare" and (len(resolved_files) + len(clean_arxiv_ids)) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="多篇对比模式至少需要选择 2 篇论文（arXiv 论文或本地上传文档）",
+        )
+
     use_paper_pipeline = bool(resolved_files) or (
-        bool(clean_arxiv_ids) and request.research_mode != "literature_review"
+        bool(clean_arxiv_ids) and normalized_mode != "literature_review"
     )
 
     if use_paper_pipeline:
@@ -1896,12 +1760,16 @@ async def agent_loop_run(request: AgentLoopRunRequest, background_tasks: Backgro
             include_search=request.include_search or False,
             format="markdown",
             additional_requirements=request.additional_requirements or "",
+            user_id=current_user.id,
         )
         tasks[task_id] = {
-            "id": task_id, "type": "file_report", "status": "running",
+            "id": task_id,
+            "user_id": current_user.id,
+            "type": "file_report",
+            "status": "running",
             "goal": f"论文分析({request.research_mode or 'document'}): {topic}",
-            "created_at": datetime.now().isoformat(),
-            "stream_url": f"/api/agent-loop/{task_id}/stream"
+            "created_at": now_shanghai_iso(),
+            "stream_url": f"/api/agent-loop/{task_id}/stream",
         }
     else:
         task_id = await engine.run_in_background(
@@ -1910,11 +1778,16 @@ async def agent_loop_run(request: AgentLoopRunRequest, background_tasks: Backgro
             context_strategy=request.context_strategy,
             research_mode=request.research_mode,
             arxiv_ids=clean_arxiv_ids or None,
+            user_id=current_user.id,
         )
         tasks[task_id] = {
-            "id": task_id, "type": "agent_loop", "status": "running",
-            "goal": request.goal, "created_at": datetime.now().isoformat(),
-            "stream_url": f"/api/agent-loop/{task_id}/stream"
+            "id": task_id,
+            "user_id": current_user.id,
+            "type": "agent_loop",
+            "status": "running",
+            "goal": request.goal,
+            "created_at": now_shanghai_iso(),
+            "stream_url": f"/api/agent-loop/{task_id}/stream",
         }
 
     save_tasks()
@@ -1922,10 +1795,16 @@ async def agent_loop_run(request: AgentLoopRunRequest, background_tasks: Backgro
 
 
 @router.get("/agent-loop/{task_id}/stream")
-async def agent_loop_stream(task_id: str, request: Request):
+async def agent_loop_stream(
+    task_id: str,
+    request: Request,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    _assert_task_owner(task_id, current_user)
     engine = _get_agent_loop_engine()
 
     async def event_generator():
+        terminal_status = "completed"
         try:
             async for event in engine.stream_events(task_id, heartbeat_interval=15.0):
                 if await request.is_disconnected():
@@ -1934,16 +1813,24 @@ async def agent_loop_stream(task_id: str, request: Request):
                 if event is None:
                     yield ": heartbeat\n\n"
                     continue
+                if event.type == "done" and event.status:
+                    terminal_status = event.status
+                elif event.type == "error":
+                    terminal_status = "failed"
                 event_dict = event.to_dict()
                 yield f"event: step\ndata: {json.dumps(event_dict, ensure_ascii=False)}\n\n"
+
             if task_id in tasks:
-                tasks[task_id]["status"] = "completed"
-                tasks[task_id]["finished_at"] = datetime.now().isoformat()
+                if tasks[task_id].get("status") == "interrupted":
+                    terminal_status = "interrupted"
+                else:
+                    tasks[task_id]["status"] = terminal_status
+                tasks[task_id]["finished_at"] = now_shanghai_iso()
                 try:
                     save_tasks()
                 except Exception as save_err:
                     logger.error(f"[Router] 保存任务状态失败: {save_err}")
-            yield f"event: done\ndata: {json.dumps({'status': 'completed'})}\n\n"
+            yield f"event: done\ndata: {json.dumps({'status': terminal_status})}\n\n"
         except Exception as e:
             if task_id in tasks:
                 tasks[task_id]["status"] = "failed"
@@ -1961,17 +1848,31 @@ async def agent_loop_stream(task_id: str, request: Request):
 
 
 @router.post("/agent-loop/{task_id}/interrupt")
-async def agent_loop_interrupt(task_id: str):
+async def agent_loop_interrupt(
+    task_id: str,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    _assert_task_owner(task_id, current_user)
     engine = _get_agent_loop_engine()
-    engine.interrupt(task_id)
+    stopped = engine.interrupt(task_id)
     if task_id in tasks:
         tasks[task_id]["status"] = "interrupted"
+        tasks[task_id]["finished_at"] = now_shanghai_iso()
         save_tasks()
-    return APIResponse(success=True, message=f"Task {task_id} interrupted")
+    return APIResponse(
+        success=True,
+        data={"status": "interrupted", "server_stopped": stopped},
+        message=f"Task {task_id} interrupted",
+    )
 
 
 @router.post("/agent-loop/{task_id}/reply")
-async def agent_loop_reply(task_id: str, reply: AskUserReply):
+async def agent_loop_reply(
+    task_id: str,
+    reply: AskUserReply,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    _assert_task_owner(task_id, current_user)
     from tools.ask_user import set_user_answer
     if set_user_answer(task_id, reply.tool_call_id, reply.answer):
         return APIResponse(success=True, message="Reply sent")
@@ -1979,7 +1880,10 @@ async def agent_loop_reply(task_id: str, reply: AskUserReply):
 
 
 @router.get("/agent-loop/{task_id}/trace")
-async def agent_loop_get_trace(task_id: str):
+async def agent_loop_get_trace(
+    task_id: str,
+    current_user: UserResponse = Depends(get_current_user),
+):
     try:
         safe_id = validate_safe_id(task_id, "task_id")
         traces_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "traces")
@@ -1989,34 +1893,81 @@ async def agent_loop_get_trace(task_id: str):
     if not trace_path.exists():
         raise HTTPException(status_code=404, detail="Trace not found")
     with open(trace_path, "r", encoding="utf-8") as f:
-        return APIResponse(success=True, data=json.load(f))
+        data = json.load(f)
+    if data.get("user_id") != current_user.id:
+        raise HTTPException(status_code=404, detail="Trace not found")
+    return APIResponse(success=True, data=data)
+
+
+@router.delete("/agent-loop/traces/{trace_id}", response_model=APIResponse)
+async def agent_loop_delete_trace(
+    trace_id: str,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """删除当前用户的单条执行轨迹（带归属校验与审计日志）"""
+    try:
+        safe_id = validate_safe_id(trace_id, "trace_id")
+        traces_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "traces")
+        trace_path = safe_resolve_under(traces_dir, f"{safe_id}.json")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not trace_path.exists():
+        raise HTTPException(status_code=404, detail="Trace not found")
+    try:
+        with open(trace_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Trace not found")
+    if data.get("user_id") != current_user.id:
+        raise HTTPException(status_code=404, detail="Trace not found")
+
+    os.remove(trace_path)
+    log_audit_event("delete_trace", current_user, f"trace:{safe_id}")
+    return APIResponse(success=True, message="执行轨迹删除成功")
 
 
 @router.get("/agent-loop/traces")
-async def agent_loop_list_traces():
+async def agent_loop_list_traces(current_user: UserResponse = Depends(get_current_user)):
+    """获取当前用户的执行轨迹列表（严格按创建时间倒序排列）"""
     traces_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "traces")
     os.makedirs(traces_dir, exist_ok=True)
-    traces = []
-    for fname in sorted(os.listdir(traces_dir), reverse=True):
-        if fname.endswith(".json"):
-            try:
-                with open(os.path.join(traces_dir, fname), "r", encoding="utf-8") as f:
-                    t = json.load(f)
-                    traces.append({
-                        "trace_id": t.get("trace_id", fname[:-5]),
-                        "goal": t.get("goal", ""),
-                        "status": t.get("status", ""),
-                        "total_tokens": t.get("total_tokens", 0),
-                        "started_at": t.get("started_at"),
-                        "finished_at": t.get("finished_at")
-                    })
-            except Exception:
-                pass
+    matched: List[tuple[float, Dict[str, Any]]] = []
+    for fname in os.listdir(traces_dir):
+        if not fname.endswith(".json"):
+            continue
+        full_path = os.path.join(traces_dir, fname)
+        try:
+            with open(full_path, "r", encoding="utf-8") as f:
+                t = json.load(f)
+            if t.get("user_id") != current_user.id:
+                continue
+            started_at = t.get("started_at")
+            finished_at = t.get("finished_at")
+            sort_ts = (
+                parse_iso_to_epoch(started_at)
+                or parse_iso_to_epoch(finished_at)
+                or os.path.getmtime(full_path)
+            )
+            matched.append((
+                sort_ts,
+                {
+                    "trace_id": t.get("trace_id", fname[:-5]),
+                    "goal": t.get("goal", ""),
+                    "status": t.get("status", ""),
+                    "total_tokens": t.get("total_tokens", 0),
+                    "started_at": started_at,
+                    "finished_at": finished_at,
+                },
+            ))
+        except Exception:
+            pass
+    matched.sort(key=lambda item: item[0], reverse=True)
+    traces = [item[1] for item in matched]
     return APIResponse(success=True, data={"traces": traces, "total": len(traces)})
 
 
 @router.get("/agent-loop/tools")
-async def agent_loop_get_tools():
+async def agent_loop_get_tools(current_user: UserResponse = Depends(get_current_user)):
     engine = _get_agent_loop_engine()
     return APIResponse(success=True, data={
         "tools": [{"name": t.name, "description": t.description, "enabled": t.enabled, "timeout": t.timeout, "group": t.group} for t in engine.tool_registry.get_all_tools()]
@@ -2024,13 +1975,17 @@ async def agent_loop_get_tools():
 
 
 @router.post("/agent-loop/tools/{tool_name}/toggle")
-async def agent_loop_toggle_tool(tool_name: str):
+async def agent_loop_toggle_tool(
+    tool_name: str,
+    current_user: UserResponse = Depends(get_admin_user),
+):
     engine = _get_agent_loop_engine()
     tool = engine.tool_registry.get_tool(tool_name)
     if not tool:
         raise HTTPException(status_code=404, detail=f"Tool not found: {tool_name}")
     new_state = not tool.enabled
     engine.tool_registry.toggle(tool_name, new_state)
+    log_audit_event("toggle_tool", current_user, f"tool:{tool_name}", detail=f"enabled={new_state}")
     return APIResponse(success=True, data={"tool": tool_name, "enabled": new_state})
 
 
@@ -2042,6 +1997,7 @@ async def search_papers(
     category: Optional[str] = None,
     max_results: int = 8,
     sort_by: str = "relevance",
+    current_user: UserResponse = Depends(get_current_user),
 ):
     """检索 arXiv 论文库，供前端学术搜索与加入待读论文篮使用"""
     from services.paper_service import paper_service
@@ -2068,7 +2024,10 @@ async def search_papers(
 
 
 @router.post("/papers/fetch", response_model=APIResponse)
-async def fetch_paper(request: PaperFetchRequest):
+async def fetch_paper(
+    request: PaperFetchRequest,
+    current_user: UserResponse = Depends(get_current_user),
+):
     """拉取指定 arXiv 论文 PDF 并执行双栏学术结构化解析与降噪统计"""
     from agents.document import DocumentAgent
     from services.paper_service import normalize_arxiv_id, paper_service, strip_arxiv_version
@@ -2107,7 +2066,10 @@ async def fetch_paper(request: PaperFetchRequest):
 
 
 @router.post("/papers/verify-citations", response_model=APIResponse)
-async def verify_citations_endpoint(request: VerifyCitationsRequest):
+async def verify_citations_endpoint(
+    request: VerifyCitationsRequest,
+    current_user: UserResponse = Depends(get_current_user),
+):
     """对论文精读/对比/综述正文执行引用溯源防幻觉核验并返回 BibTeX"""
     from tools.citation_verifier import verify_report_citations
 

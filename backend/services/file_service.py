@@ -33,20 +33,28 @@ class FileService:
             ".json": "json"
         }
 
-    async def save_upload_file(self, file: UploadFile) -> str:
+    async def save_upload_file(self, file: UploadFile, subdir: Optional[str] = None) -> str:
         """
-        保存上传的文件
+        保存上传的文件（支持按用户子目录隔离）
 
         Args:
             file: 上传的文件
+            subdir: 可选的用户隔离安全子目录名
 
         Returns:
             文件路径
         """
+        target_dir = self.upload_dir
+        if subdir:
+            from utils.path_security import validate_safe_id
+            safe_sub = validate_safe_id(subdir, "user_id")
+            target_dir = os.path.join(self.upload_dir, safe_sub)
+            os.makedirs(target_dir, exist_ok=True)
+
         # 生成唯一文件名
         file_ext = os.path.splitext(file.filename)[1]
         unique_filename = f"{uuid.uuid4()}{file_ext}"
-        file_path = os.path.join(self.upload_dir, unique_filename)
+        file_path = os.path.join(target_dir, unique_filename)
 
         # 保存文件
         async with aiofiles.open(file_path, 'wb') as out_file:

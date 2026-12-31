@@ -11,7 +11,9 @@ import openai
 from openai import AsyncOpenAI
 import os
 import logging
+import time
 from dotenv import load_dotenv
+from utils.helpers import now_shanghai_iso
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +90,10 @@ class LLM:
         # 快速模型配置（用于问答等简单任务）
         self.fast_model = primary.models["fast"] or self.config.model
         self.strategic_model = primary.models["strategic"] or self.config.model
+
+        # 探活缓存，避免 /health 轮询造成额外延迟或消耗额度
+        self._health_cache: Optional[Dict[str, Any]] = None
+        self._health_cache_ts: float = 0.0
 
     @staticmethod
     def _parse_model(value: Optional[str]) -> Optional[str]:
@@ -604,6 +610,114 @@ class LLM:
 
         async for chunk in self.chat_stream(messages, fast_config, role="fast"):
             yield chunk
+
+    @staticmethod
+    def _is_valid_api_key(key: Optional[str]) -> bool:
+        cleaned = (key or "").strip()
+        if not cleaned or cleaned.lower().startswith("your_") or cleaned.lower().startswith("replace_"):
+            return False
+        return True
+
+    @staticmethod
+    def _classify_llm_error(err: Exception) -> str:
+        msg = str(err)
+        low = msg.lower()
+        if "401" in low or "invalid api key" in low or "api_key_invalid" in low or "incorrect api key" in low or "authentication" in low:
+            return "API Key 无效或未授权，请检查 LLM 密钥配置"
+        if "403" in low or "permission" in low or "free tier" in low or "quota" in low:
+            return "模型权限受限或免费额度不可用，请检查账号配额或切换模型"
+        if "429" in low or "rate limit" in low or "too many requests" in low:
+            return "模型请求触发限流（429），请稍后重试"
+        if "timeout" in low or "timed out" in low:
+            return "连接模型服务超时，请检查网络或稍后重试"
+        if "connection" in low or "connect" in low or "dns" in low or "name or service" in low:
+            return "无法连接到模型服务端点，请检查 OPENAI_BASE_URL 与网络连通性"
+        return f"模型服务异常：{msg[:160]}"
+
+    def is_configured(self) -> bool:
+        """检查是否至少配置了一个非占位符 API Key"""
+        for p in self.providers:
+            key = getattr(p.client, "api_key", None)
+            if self._is_valid_api_key(key):
+                return True
+        return self._is_valid_api_key(os.getenv("OPENAI_API_KEY", ""))
+
+    async def check_health(self, force: bool = False, cache_ttl: float = 60.0) -> Dict[str, Any]:
+        """带短缓存的轻量真实探活：校验 API Key 有效性与模型接口真实可达性"""
+        now_mono = time.monotonic()
+        if not force and self._health_cache is not None and (now_mono - self._health_cache_ts) < cache_ttl:
+            return dict(self._health_cache)
+
+        configured = self.is_configured()
+        checked_at = now_shanghai_iso()
+        if not configured:
+            result = {
+                "configured": False,
+                "reachable": False,
+                "provider": None,
+                "error": "未配置有效的 LLM API Key",
+                "checked_at": checked_at,
+            }
+            self._health_cache = result
+            self._health_cache_ts = now_mono
+            return dict(result)
+
+        last_error: Optional[str] = None
+        for p in self.providers:
+            if not self._is_valid_api_key(getattr(p.client, "api_key", None)):
+                continue
+            try:
+                # 优先使用零 token 开销的 models.list() 探活鉴权与网络连通性
+                await p.client.with_options(timeout=5.0, max_retries=0).models.list()
+                result = {
+                    "configured": True,
+                    "reachable": True,
+                    "provider": p.name,
+                    "error": None,
+                    "checked_at": checked_at,
+                }
+                self._health_cache = result
+                self._health_cache_ts = now_mono
+                return dict(result)
+            except Exception as e:
+                status_code = getattr(e, "status_code", None)
+                # 部分中转代理未实现 /models（返回 404/405），降级为 1-token 最小对话探活
+                if status_code in (404, 405):
+                    probe_model = p.models.get("fast") or p.models.get("smart") or self.config.model
+                    try:
+                        await p.client.with_options(timeout=6.0, max_retries=0).chat.completions.create(
+                            model=probe_model,
+                            messages=[{"role": "user", "content": "ok"}],
+                            max_tokens=1,
+                            temperature=0,
+                        )
+                        result = {
+                            "configured": True,
+                            "reachable": True,
+                            "provider": p.name,
+                            "error": None,
+                            "checked_at": checked_at,
+                        }
+                        self._health_cache = result
+                        self._health_cache_ts = now_mono
+                        return dict(result)
+                    except Exception as chat_err:
+                        last_error = self._classify_llm_error(chat_err)
+                        logger.warning(f"[LLM Health] provider '{p.name}' 探活失败: {chat_err}")
+                else:
+                    last_error = self._classify_llm_error(e)
+                    logger.warning(f"[LLM Health] provider '{p.name}' 探活失败: {e}")
+
+        result = {
+            "configured": True,
+            "reachable": False,
+            "provider": None,
+            "error": last_error or "所有配置的 LLM provider 均不可达",
+            "checked_at": checked_at,
+        }
+        self._health_cache = result
+        self._health_cache_ts = now_mono
+        return dict(result)
 
     async def get_embedding(self, text: str) -> Optional[List[float]]:
         """

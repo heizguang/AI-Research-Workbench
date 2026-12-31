@@ -2,18 +2,66 @@
  * 工具函数模块
  */
 
+const SHANGHAI_TIMEZONE = 'Asia/Shanghai';
+
 /**
- * 格式化日期
+ * 统一按 Asia/Shanghai (CST, UTC+8) 格式化时间戳
  */
-export const formatDate = (date: string | Date): string => {
-  const d = new Date(date);
-  return d.toLocaleString('zh-CN', {
+export const formatShanghaiDateTime = (
+  timestamp?: string | Date,
+  options?: { dateOnly?: boolean },
+): string => {
+  if (!timestamp) return '-';
+  let dt: Date;
+  if (timestamp instanceof Date) {
+    dt = timestamp;
+  } else {
+    const raw = String(timestamp).trim();
+    if (!raw) return '-';
+    let normalized = raw.includes('T') ? raw : raw.replace(' ', 'T');
+    // 若历史遗留时间戳无时区偏移（形如 2026-12-30T12:16:00），按 UTC 解析再转上海时间
+    const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized);
+    if (!hasTz && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(normalized)) {
+      normalized = `${normalized}Z`;
+    }
+    dt = new Date(normalized);
+  }
+  if (Number.isNaN(dt.getTime())) {
+    return typeof timestamp === 'string' ? timestamp : '-';
+  }
+  if (options?.dateOnly) {
+    return dt.toLocaleDateString('zh-CN', {
+      timeZone: SHANGHAI_TIMEZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+  }
+  return dt.toLocaleString('zh-CN', {
+    timeZone: SHANGHAI_TIMEZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
+    hour12: false,
   });
+};
+
+/**
+ * 格式化日期（Asia/Shanghai）
+ */
+export const formatDate = (date: string | Date): string => formatShanghaiDateTime(date);
+
+/**
+ * 格式化秒数为人类可读时长（如 12s / 1分18秒）
+ */
+export const formatElapsedDuration = (seconds: number): string => {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 60) return `${s} 秒`;
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${mins} 分 ${rem} 秒`;
 };
 
 /**
@@ -162,7 +210,7 @@ export const deepClone = <T>(obj: T): T => {
 
 /**
  * 清理 Markdown 格式，转为纯文本
- * 用于导入历史报告到 Q&A / PPT 时去除格式符号
+ * 用于历史列表摘要与纯文本展示，去除原始 Markdown 符号
  */
 export const stripMarkdown = (text: string): string => {
   let s = text;

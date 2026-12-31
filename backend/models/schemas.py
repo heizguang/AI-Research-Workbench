@@ -7,6 +7,7 @@ from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
 from datetime import datetime
 from enum import Enum
+from utils.helpers import now_shanghai
 
 
 class ReportMode(str, Enum):
@@ -124,7 +125,7 @@ class ReportResponse(BaseModel):
     format: ReportFormat
     content: str
     sections: List[ReportSection]
-    created_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_shanghai)
 
 
 class SearchResult(BaseModel):
@@ -218,7 +219,7 @@ class FileUploadResponse(BaseModel):
     file_name: str
     file_size: int
     file_type: str
-    upload_time: datetime = Field(default_factory=datetime.now)
+    upload_time: datetime = Field(default_factory=now_shanghai)
 
 
 # ===== Agent Loop 数据模型 =====

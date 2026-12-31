@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Badge, Button, Drawer, Layout, Menu, Space, Tag, Tooltip, Typography, theme } from 'antd';
+import { Avatar, Badge, Button, Drawer, Dropdown, Layout, Menu, Space, Tag, Tooltip, Typography, theme } from 'antd';
 import {
-  FilePptOutlined,
   FileSearchOutlined,
   FileTextOutlined,
   HistoryOutlined,
   HomeOutlined,
+  LogoutOutlined,
   MenuOutlined,
   QuestionCircleOutlined,
   RobotOutlined,
+  UserOutlined,
 } from '@ant-design/icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useResponsive } from '../../hooks/useResponsive';
+import { useAuth } from '../../contexts/AuthContext';
 import { healthAPI } from '../../services/api';
 import { HealthStatus } from '../../types';
 
@@ -24,16 +26,16 @@ interface MainLayoutProps {
 
 const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
   '/': { title: 'PaperPilot 学术工作台', subtitle: '基于 Agent Loop 的论文精读、横向对比与文献综述平台' },
-  '/report': { title: '论文精读与综述', subtitle: 'arXiv 检索加购、双栏 PDF 章节解析与引用溯源核验' },
+  '/report': { title: '论文精读与综述', subtitle: 'arXiv 检索与论文篮、双栏 PDF 章节解析与引用溯源核验' },
   '/qa': { title: '论文深度追问', subtitle: '基于精读笔记/综述上下文多轮问答与联网补充' },
-  '/ppt': { title: '组会 PPT 制作', subtitle: '一键将论文精读或文献综述转为组会/答辩演示文稿' },
   '/history': { title: '归档与执行轨迹', subtitle: '精读笔记归档、问答会话、BibTeX 导出与 Agent Traces' },
-  '/logs': { title: '系统日志', subtitle: '实时排查前后端运行日志与工具调用状态' },
+  '/logs': { title: '系统日志', subtitle: '管理员实时排查前后端运行日志与脱敏运行状态' },
 };
 
 const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   const [collapsed, setCollapsed] = useState(false);
   const { isMobile } = useResponsive();
+  const { user, isAdmin, logout } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [healthOffline, setHealthOffline] = useState(false);
@@ -50,7 +52,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
       .then((res) => {
         if (!active) return;
         setHealth(res);
-        setHealthOffline(res?.status !== 'healthy');
+        setHealthOffline(!res || !res.status);
       })
       .catch(() => {
         if (!active) return;
@@ -65,9 +67,8 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     { key: '/', icon: <HomeOutlined />, label: '工作台首页' },
     { key: '/report', icon: <FileTextOutlined />, label: '论文精读与综述' },
     { key: '/qa', icon: <QuestionCircleOutlined />, label: '论文追问' },
-    { key: '/ppt', icon: <FilePptOutlined />, label: '组会 PPT' },
     { key: '/history', icon: <HistoryOutlined />, label: '归档与轨迹' },
-    { key: '/logs', icon: <FileSearchOutlined />, label: '系统日志' },
+    ...(isAdmin ? [{ key: '/logs', icon: <FileSearchOutlined />, label: '系统日志' }] : []),
   ];
 
   const handleMenuClick = (info: { key: string }) => {
@@ -78,15 +79,44 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   };
 
   const currentRoute = ROUTE_META[location.pathname] || {
-    title: 'AI Research Workbench',
+    title: 'PaperPilot 学术工作台',
     subtitle: '',
   };
 
+  const llmReachable = health?.checks?.llm_reachable;
+  const tavilyConfigured = health?.checks?.tavily_configured;
+  const isDegraded = !healthOffline && (health?.status === 'degraded' || llmReachable === false);
+
+  const healthColor = healthOffline ? 'error' : isDegraded ? 'warning' : 'success';
+  const healthBadgeStatus: 'error' | 'warning' | 'success' = healthOffline
+    ? 'error'
+    : isDegraded
+      ? 'warning'
+      : 'success';
+
   const healthTooltip = healthOffline
-    ? '无法连接到后端服务 (localhost:8081)'
+    ? '无法连接到后端服务'
     : health?.checks
-      ? `后端正常 · LLM ${health.checks.llm_configured ? '已配置' : '未配置'} · 搜索 ${health.checks.tavily_configured ? '已配置' : '未配置'} · 工具 ${health.checks.tools_registered ?? 0} 个`
+      ? [
+          `LLM: ${
+            health.checks.llm_reachable
+              ? `可用 (${health.checks.llm_provider || 'default'})`
+              : health.checks.llm_error || (health.checks.llm_configured ? '探活不可达' : '未配置')
+          }`,
+          `联网检索(Tavily): ${tavilyConfigured ? '已配置' : '未配置（仅使用 arXiv/本地解析）'}`,
+          `已注册工具: ${health.checks.tools_registered ?? 0} 个`,
+        ].join(' · ')
       : '后端服务在线';
+
+  const healthLabel = healthOffline
+    ? '后端离线'
+    : isDegraded
+      ? isMobile
+        ? '降级'
+        : 'LLM 异常/降级'
+      : isMobile
+        ? '在线'
+        : `服务就绪 (${health?.checks?.tools_registered ?? 10} 工具)`;
 
   const menuContent = (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -208,22 +238,70 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
             )}
           </Space>
 
-          <Tooltip title={healthTooltip}>
-            <Tag
-              color={healthOffline ? 'error' : 'success'}
-              style={{
-                margin: 0,
-                borderRadius: 999,
-                padding: '2px 10px',
-                cursor: 'default',
-              }}
-            >
-              <Badge status={healthOffline ? 'error' : 'success'} />
-              <span style={{ marginLeft: 6, fontSize: 12 }}>
-                {healthOffline ? '后端离线' : isMobile ? '在线' : `服务就绪 (${health?.checks?.tools_registered ?? 11} 工具)`}
-              </span>
-            </Tag>
-          </Tooltip>
+          <Space size={10} align="center">
+            <Tooltip title={healthTooltip}>
+              <Tag
+                color={healthColor}
+                style={{
+                  margin: 0,
+                  borderRadius: 999,
+                  padding: '2px 10px',
+                  cursor: 'default',
+                }}
+              >
+                <Badge status={healthBadgeStatus} />
+                <span style={{ marginLeft: 6, fontSize: 12 }}>{healthLabel}</span>
+              </Tag>
+            </Tooltip>
+
+            {user && (
+              <Dropdown
+                menu={{
+                  items: [
+                    {
+                      key: 'profile',
+                      disabled: true,
+                      label: (
+                        <div style={{ color: '#334155' }}>
+                          <div style={{ fontWeight: 600 }}>{user.nickname || user.username}</div>
+                          <div style={{ fontSize: 11, color: '#64748b' }}>
+                            @{user.username} · {isAdmin ? '管理员' : '普通用户'}
+                          </div>
+                        </div>
+                      ),
+                    },
+                    { type: 'divider' },
+                    {
+                      key: 'logout',
+                      danger: true,
+                      icon: <LogoutOutlined />,
+                      label: '退出登录',
+                      onClick: () => {
+                        logout();
+                        navigate('/login', { replace: true });
+                      },
+                    },
+                  ],
+                }}
+              >
+                <Button type="text" size="small" style={{ padding: '0 6px', height: 32 }}>
+                  <Space size={6}>
+                    <Avatar size={24} icon={<UserOutlined />} style={{ backgroundColor: '#4f46e5' }} />
+                    {!isMobile && (
+                      <Text style={{ fontSize: 13, maxWidth: 100 }} ellipsis>
+                        {user.nickname || user.username}
+                      </Text>
+                    )}
+                    {!isMobile && isAdmin && (
+                      <Tag color="purple" style={{ margin: 0, fontSize: 11, lineHeight: '16px' }}>
+                        管理员
+                      </Tag>
+                    )}
+                  </Space>
+                </Button>
+              </Dropdown>
+            )}
+          </Space>
         </Header>
 
         <Content

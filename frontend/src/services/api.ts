@@ -1,9 +1,8 @@
 import axios from 'axios';
 import {
-  GeneratePPTRequest,
   APIResponse,
-  PPTData,
-  PPTTemplateItem,
+  AuthTokenPayload,
+  AuthUser,
   HistoryResponse,
   FileUploadResponse,
   HealthStatus,
@@ -17,6 +16,32 @@ import {
   PaperFetchResult,
   CitationReport,
 } from '../types';
+
+const TOKEN_STORAGE_KEY = 'paperpilot_access_token';
+
+export const getStoredToken = (): string | null => {
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+};
+
+export const setStoredToken = (token: string): void => {
+  try {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch {
+    // 忽略受限环境存储异常
+  }
+};
+
+export const clearStoredToken = (): void => {
+  try {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // 忽略受限环境存储异常
+  }
+};
 
 // 获取后端基础地址（支持环境变量覆盖、GitHub Codespaces 与本地开发）
 export const getBackendBase = (): string => {
@@ -42,85 +67,15 @@ const api = axios.create({
   },
 });
 
-const sleepWithSignal = (ms: number, signal?: AbortSignal): Promise<boolean> =>
-  new Promise((resolve) => {
-    if (signal?.aborted) {
-      resolve(false);
-      return;
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve(true);
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve(false);
-    };
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-
-const pollTaskStatus = async <T>(
-  taskId: string,
-  statusEndpoint: string,
-  maxAttempts: number = 60,
-  intervalMs: number = 3000,
-  signal?: AbortSignal,
-): Promise<APIResponse<T>> => {
-  let attempts = 0;
-
-  while (attempts < maxAttempts) {
-    const shouldContinue = await sleepWithSignal(intervalMs, signal);
-    if (!shouldContinue || signal?.aborted) {
-      return {
-        success: false,
-        error: '任务轮询已取消',
-      };
-    }
-    attempts++;
-
-    try {
-      const statusResponse = await axios.get(
-        `${getBackendBase()}/api${statusEndpoint}/${taskId}`,
-        {
-          withCredentials: true,
-          headers: { 'Content-Type': 'application/json' },
-          signal,
-        },
-      );
-
-      const status = statusResponse.data?.data?.status;
-      if (status === 'completed') {
-        return {
-          success: true,
-          data: statusResponse.data.data.result,
-          message: '任务完成',
-        };
-      }
-      if (status === 'failed') {
-        return {
-          success: false,
-          error: statusResponse.data.error || '任务失败',
-        };
-      }
-    } catch (error: any) {
-      if (error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED' || signal?.aborted) {
-        return {
-          success: false,
-          error: '任务轮询已取消',
-        };
-      }
-      console.error('轮询任务状态失败', error);
-    }
-  }
-
-  return {
-    success: false,
-    error: '任务超时，请重试',
-  };
-};
-
 api.interceptors.request.use(
-  (config) => config,
+  (config) => {
+    const token = getStoredToken();
+    if (token) {
+      config.headers = config.headers || {};
+      (config.headers as Record<string, string>).Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
   (error) => Promise.reject(error),
 );
 
@@ -128,7 +83,13 @@ api.interceptors.response.use(
   (response) => response.data,
   (error) => {
     if (error.response) {
-      console.error('API Error:', error.response.status, error.response.data);
+      const status = error.response.status;
+      const reqUrl = String(error.config?.url || '');
+      if (status === 401 && !reqUrl.includes('/auth/login') && !reqUrl.includes('/auth/register')) {
+        clearStoredToken();
+        window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+      }
+      console.error('API Error:', status, error.response.data);
     } else {
       console.error('API Error:', error.message);
     }
@@ -136,13 +97,69 @@ api.interceptors.response.use(
   },
 );
 
+export const authAPI = {
+  login: async (username: string, password: string): Promise<APIResponse<AuthTokenPayload>> => {
+    return api.post('/auth/login', { username, password });
+  },
+
+  register: async (payload: {
+    username: string;
+    password: string;
+    nickname?: string;
+    email?: string;
+  }): Promise<APIResponse<AuthTokenPayload>> => {
+    return api.post('/auth/register', payload);
+  },
+
+  me: async (): Promise<APIResponse<AuthUser>> => {
+    return api.get('/auth/me');
+  },
+
+  listUsers: async (): Promise<APIResponse<AuthUser[]>> => {
+    return api.get('/auth/users');
+  },
+};
+
 export const reportAPI = {
-  export: async (content: string, format: string, filename?: string): Promise<APIResponse<{ file_path: string; filename: string }>> => {
+  export: async (
+    content: string,
+    format: string,
+    filename?: string,
+  ): Promise<APIResponse<{ file_path: string; filename: string }>> => {
     return api.post('/reports/export', { content, format, filename });
   },
 
   download: (filename: string): string => {
     return `${getBackendBase()}/api/reports/download/${encodeURIComponent(filename)}`;
+  },
+
+  downloadBlob: async (filename: string): Promise<void> => {
+    const token = getStoredToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    const response = await fetch(`${getBackendBase()}/api/reports/download/${encodeURIComponent(filename)}`, {
+      credentials: 'include',
+      headers,
+    });
+    if (response.status === 401) {
+      clearStoredToken();
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+      throw new Error('登录状态已过期，请重新登录');
+    }
+    if (!response.ok) {
+      throw new Error(`下载失败 (HTTP ${response.status})`);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   },
 
   save: async (
@@ -165,69 +182,6 @@ export const reportAPI = {
 
   delete: async (reportId: string): Promise<APIResponse<void>> => {
     return api.delete(`/reports/${reportId}`);
-  },
-};
-
-export interface NormalizedTemplatesData {
-  items: PPTTemplateItem[];
-  decks: Record<string, any>;
-  layouts: Record<string, any>;
-  brands: Record<string, any>;
-}
-
-export const pptAPI = {
-  getTemplates: async (): Promise<APIResponse<NormalizedTemplatesData>> => {
-    const res = (await api.get('/ppt/templates')) as unknown as APIResponse<any>;
-    if (!res?.success) {
-      return res;
-    }
-    const raw = res.data;
-    if (Array.isArray(raw)) {
-      return {
-        ...res,
-        data: {
-          items: raw as PPTTemplateItem[],
-          decks: {},
-          layouts: {},
-          brands: {},
-        },
-      };
-    }
-    return {
-      ...res,
-      data: {
-        items: Array.isArray(raw?.items) ? raw.items : [],
-        decks: raw?.decks || {},
-        layouts: raw?.layouts || {},
-        brands: raw?.brands || {},
-      },
-    };
-  },
-
-  listGenerated: async (): Promise<APIResponse<{ files: Array<{ filename: string; size: number; created_at: string; download_url: string }>; total: number }>> => {
-    return api.get('/ppt/list');
-  },
-
-  generateAndWait: async (
-    request: GeneratePPTRequest,
-    onProgress?: (status: string) => void,
-    signal?: AbortSignal,
-  ): Promise<APIResponse<PPTData>> => {
-    const submitResponse = (await api.post('/ppt/generate', request, {
-      signal,
-    })) as unknown as APIResponse<{ task_id: string }>;
-    if (!submitResponse.success || !submitResponse.data?.task_id) {
-      return {
-        success: false,
-        error: submitResponse.error || submitResponse.message || '提交 PPT 生成任务失败',
-      };
-    }
-    onProgress?.('任务已提交，正在生成 PPT...');
-    return pollTaskStatus<PPTData>(submitResponse.data.task_id, '/ppt/task', 200, 3000, signal);
-  },
-
-  download: (filename: string): string => {
-    return `${getBackendBase()}/api/ppt/download/${encodeURIComponent(filename)}`;
   },
 };
 
@@ -256,6 +210,9 @@ export const historyAPI = {
   }) => {
     return api.post('/history/save-qa', data);
   },
+  deleteQAHistory: async (qaId: string): Promise<APIResponse<void>> => {
+    return api.delete(`/history/qa/${encodeURIComponent(qaId)}`);
+  },
 };
 
 export const memoryAPI = {
@@ -278,8 +235,8 @@ export const logAPI = {
 };
 
 export const healthAPI = {
-  check: async (): Promise<HealthStatus> => {
-    return api.get('/health');
+  check: async (probe: boolean = false): Promise<HealthStatus> => {
+    return api.get('/health', { params: probe ? { probe: true } : undefined });
   },
 };
 
@@ -299,11 +256,24 @@ export const agentLoopAPI = {
 
     (async () => {
       try {
+        const headers: Record<string, string> = { Accept: 'text/event-stream' };
+        const token = getStoredToken();
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+
         const response = await fetch(`${baseUrl}/api/agent-loop/${taskId}/stream`, {
           signal: controller.signal,
           credentials: 'include',
-          headers: { Accept: 'text/event-stream' },
+          headers,
         });
+
+        if (response.status === 401) {
+          clearStoredToken();
+          window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+          onError?.('登录状态已过期，请重新登录');
+          return;
+        }
 
         if (!response.ok) {
           onError?.(`HTTP ${response.status}`);
@@ -328,7 +298,6 @@ export const agentLoopAPI = {
             return true;
           }
           if (line.startsWith(':')) {
-            // 忽略 SSE 注释与服务端 : heartbeat 保活行
             return true;
           }
           if (line.startsWith('event:')) {
@@ -375,7 +344,6 @@ export const agentLoopAPI = {
           }
         }
 
-        // 流结束时刷新可能残留的最后一行数据
         buffer += decoder.decode();
         if (buffer.trim()) {
           for (const line of buffer.split('\n')) {
@@ -398,7 +366,7 @@ export const agentLoopAPI = {
     return controller;
   },
 
-  interrupt: async (taskId: string): Promise<APIResponse<void>> => {
+  interrupt: async (taskId: string): Promise<APIResponse<{ status: string; server_stopped: boolean }>> => {
     return api.post(`/agent-loop/${taskId}/interrupt`);
   },
 
@@ -415,6 +383,10 @@ export const agentLoopAPI = {
 
   listTraces: async (): Promise<APIResponse<{ traces: TraceSummary[]; total: number }>> => {
     return api.get('/agent-loop/traces');
+  },
+
+  deleteTrace: async (traceId: string): Promise<APIResponse<void>> => {
+    return api.delete(`/agent-loop/traces/${encodeURIComponent(traceId)}`);
   },
 
   getTools: async (): Promise<APIResponse<{ tools: ToolInfo[] }>> => {

@@ -6,7 +6,7 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 from jose import JWTError, jwt
-from passlib.context import CryptContext
+import bcrypt
 from fastapi import HTTPException, Security, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
@@ -15,9 +15,11 @@ import os
 import threading
 import uuid
 from dotenv import load_dotenv
+from utils.helpers import now_shanghai_iso
 
 load_dotenv()
 logger = logging.getLogger(__name__)
+audit_logger = logging.getLogger("paperpilot.audit")
 
 # 配置
 _DEFAULT_INSECURE_SECRET = "your-secret-key-change-in-production"
@@ -29,11 +31,31 @@ if SECRET_KEY == _DEFAULT_INSECURE_SECRET:
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))  # 24小时
 
-# 密码加密
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Bearer token（auto_error=False 以便统一返回标准 401 未认证响应）
+security = HTTPBearer(auto_error=False)
 
-# Bearer token
-security = HTTPBearer()
+
+def _get_configured_admin_usernames() -> set[str]:
+    raw = os.getenv("ADMIN_USERNAMES", "")
+    return {u.strip().lower() for u in raw.split(",") if u.strip()}
+
+
+def resolve_user_role(user: Dict[str, Any]) -> str:
+    """判定用户角色：显式 role=admin 或命中 ADMIN_USERNAMES 环境变量"""
+    username = str(user.get("username") or "").strip().lower()
+    if username and username in _get_configured_admin_usernames():
+        return "admin"
+    if str(user.get("role") or "").lower() == "admin":
+        return "admin"
+    return "user"
+
+
+def log_audit_event(action: str, user: "UserResponse", resource: str, detail: str = "") -> None:
+    """记录关键安全与删除审计日志"""
+    suffix = f" | detail={detail}" if detail else ""
+    audit_logger.info(
+        f"[AUDIT] action={action} | user={user.username}({user.id}) | role={user.role} | resource={resource}{suffix}"
+    )
 
 
 class UserCreate(BaseModel):
@@ -56,6 +78,7 @@ class UserResponse(BaseModel):
     username: str
     email: Optional[str] = None
     nickname: Optional[str] = None
+    role: str = "user"
     created_at: str
     is_active: bool = True
 
@@ -139,13 +162,21 @@ user_db = UserDatabase()
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """验证密码"""
-    return pwd_context.verify(plain_password, hashed_password)
+    """验证密码（直接使用 bcrypt，避免 passlib 与 bcrypt>=4.1 兼容性崩溃）"""
+    try:
+        pw_bytes = plain_password.encode("utf-8")[:72]
+        hash_bytes = hashed_password.encode("utf-8")
+        return bcrypt.checkpw(pw_bytes, hash_bytes)
+    except Exception:
+        return False
 
 
 def get_password_hash(password: str) -> str:
-    """获取密码哈希"""
-    return pwd_context.hash(password)
+    """获取密码哈希（bcrypt）"""
+    pw_bytes = password.encode("utf-8")
+    if len(pw_bytes) > 72:
+        raise HTTPException(status_code=400, detail="密码字节长度不能超过 72 字节")
+    return bcrypt.hashpw(pw_bytes, bcrypt.gensalt()).decode("utf-8")
 
 
 def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta] = None) -> str:
@@ -176,8 +207,16 @@ def decode_token(token: str) -> Dict[str, Any]:
         )
 
 
-async def get_current_user(credentials: HTTPAuthorizationCredentials = Security(security)) -> UserResponse:
-    """获取当前用户"""
+async def get_current_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+) -> UserResponse:
+    """获取当前登录用户（未携带或令牌无效返回 401）"""
+    if credentials is None or not credentials.credentials:
+        raise HTTPException(
+            status_code=401,
+            detail="请先登录",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     token = credentials.credentials
     payload = decode_token(token)
 
@@ -185,20 +224,22 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Security(
     if username is None:
         raise HTTPException(
             status_code=401,
-            detail="无效的认证令牌"
+            detail="无效的认证令牌",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     user = user_db.get_user(username)
     if user is None:
         raise HTTPException(
             status_code=401,
-            detail="用户不存在"
+            detail="用户不存在或已失效",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     if not user.get("is_active", True):
         raise HTTPException(
             status_code=403,
-            detail="用户已被禁用"
+            detail="用户已被禁用",
         )
 
     return UserResponse(
@@ -206,55 +247,77 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Security(
         username=user["username"],
         email=user.get("email"),
         nickname=user.get("nickname"),
-        created_at=user.get("created_at", datetime.now().isoformat()),
-        is_active=user.get("is_active", True)
+        role=resolve_user_role(user),
+        created_at=user.get("created_at", now_shanghai_iso()),
+        is_active=user.get("is_active", True),
     )
 
 
+async def get_admin_user(current_user: UserResponse = Depends(get_current_user)) -> UserResponse:
+    """校验当前用户为管理员"""
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="仅管理员可访问此功能",
+        )
+    return current_user
+
+
 def register_user(user_data: UserCreate) -> TokenResponse:
-    """注册用户"""
-    # 检查用户名是否已存在
-    if user_db.get_user(user_data.username):
+    """注册用户（首位注册用户或命中 ADMIN_USERNAMES 自动授予管理员角色）"""
+    username = user_data.username.strip()
+    if len(username) < 2:
+        raise HTTPException(status_code=400, detail="用户名长度至少为 2 个字符")
+
+    if user_db.get_user(username):
         raise HTTPException(
             status_code=400,
             detail="用户名已存在"
         )
 
-    # 创建用户
-    import uuid
+    # 首位注册用户或命中环境变量名单自动设为管理员
+    is_first_user = len(user_db.users) == 0
+    assigned_role = (
+        "admin"
+        if is_first_user or username.lower() in _get_configured_admin_usernames()
+        else "user"
+    )
+
     user = {
         "id": str(uuid.uuid4()),
-        "username": user_data.username,
+        "username": username,
         "password": get_password_hash(user_data.password),
         "email": user_data.email,
-        "nickname": user_data.nickname or user_data.username,
-        "created_at": datetime.now().isoformat(),
+        "nickname": user_data.nickname or username,
+        "role": assigned_role,
+        "created_at": now_shanghai_iso(),
         "is_active": True
     }
 
     user_db.create_user(user)
-
-    # 创建令牌
-    access_token = create_access_token({"sub": user["username"]})
+    access_token = create_access_token({"sub": user["username"], "uid": user["id"], "role": assigned_role})
+    user_resp = UserResponse(
+        id=user["id"],
+        username=user["username"],
+        email=user.get("email"),
+        nickname=user.get("nickname"),
+        role=assigned_role,
+        created_at=user["created_at"],
+        is_active=True
+    )
+    log_audit_event("register", user_resp, f"user:{user['username']}")
 
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
         expires_in=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        user=UserResponse(
-            id=user["id"],
-            username=user["username"],
-            email=user.get("email"),
-            nickname=user.get("nickname"),
-            created_at=user["created_at"],
-            is_active=True
-        )
+        user=user_resp,
     )
 
 
 def login_user(login_data: UserLogin) -> TokenResponse:
     """用户登录"""
-    user = user_db.get_user(login_data.username)
+    user = user_db.get_user(login_data.username.strip())
 
     if not user:
         raise HTTPException(
@@ -274,21 +337,24 @@ def login_user(login_data: UserLogin) -> TokenResponse:
             detail="用户已被禁用"
         )
 
-    # 创建令牌
-    access_token = create_access_token({"sub": user["username"]})
+    role = resolve_user_role(user)
+    access_token = create_access_token({"sub": user["username"], "uid": user.get("id", user["username"]), "role": role})
+    user_resp = UserResponse(
+        id=user.get("id", login_data.username),
+        username=user["username"],
+        email=user.get("email"),
+        nickname=user.get("nickname"),
+        role=role,
+        created_at=user.get("created_at", now_shanghai_iso()),
+        is_active=True
+    )
+    log_audit_event("login", user_resp, f"user:{user['username']}")
 
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
         expires_in=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        user=UserResponse(
-            id=user.get("id", login_data.username),
-            username=user["username"],
-            email=user.get("email"),
-            nickname=user.get("nickname"),
-            created_at=user.get("created_at", datetime.now().isoformat()),
-            is_active=True
-        )
+        user=user_resp,
     )
 
 
@@ -300,16 +366,17 @@ def get_user_by_token(token: str) -> Optional[UserResponse]:
 
         if username:
             user = user_db.get_user(username)
-            if user:
+            if user and user.get("is_active", True):
                 return UserResponse(
                     id=user.get("id", username),
                     username=user["username"],
                     email=user.get("email"),
                     nickname=user.get("nickname"),
-                    created_at=user.get("created_at", datetime.now().isoformat()),
+                    role=resolve_user_role(user),
+                    created_at=user.get("created_at", now_shanghai_iso()),
                     is_active=user.get("is_active", True)
                 )
-    except:
+    except Exception:
         pass
 
     return None

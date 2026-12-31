@@ -69,11 +69,17 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
               <table>{children}</table>
             </div>
           ),
-          a: ({ href, children }) => (
-            <a href={href} target="_blank" rel="noopener noreferrer">
-              {children}
-            </a>
-          ),
+          a: ({ href, children }) => {
+            const cleanHref = (href || '').trim();
+            if (!cleanHref || cleanHref === '#' || !/^https?:\/\//i.test(cleanHref)) {
+              return <span>{children}</span>;
+            }
+            return (
+              <a href={cleanHref} target="_blank" rel="noopener noreferrer">
+                {children}
+              </a>
+            );
+          },
           pre: ({ children }) => <>{children}</>,
           code: ({ className: codeClassName, children, ...rest }) => {
             const match = /language-([\w-]+)/.exec(codeClassName || '');

@@ -12,6 +12,7 @@ import {
   Popconfirm,
   Radio,
   Segmented,
+  Skeleton,
   Space,
   Spin,
   Tabs,
@@ -26,7 +27,6 @@ import {
   DownloadOutlined,
   EllipsisOutlined,
   EyeOutlined,
-  FilePptOutlined,
   FileTextOutlined,
   HistoryOutlined,
   MessageOutlined,
@@ -40,7 +40,7 @@ import { ConversationMessage, QAHistoryItem, TraceSummary } from '../types';
 import { useNavigate } from 'react-router-dom';
 import { useResponsive } from '../hooks/useResponsive';
 import MarkdownRenderer from '../components/MarkdownRenderer';
-import { copyToClipboard } from '../utils';
+import { copyToClipboard, formatShanghaiDateTime, stripMarkdown } from '../utils';
 
 const { Paragraph, Text } = Typography;
 const { Search } = Input;
@@ -72,9 +72,10 @@ const TRACE_STATUS_COLORS: Record<string, string> = {
 const HistoryPage: React.FC = () => {
   const { isMobile } = useResponsive();
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [reportsLoading, setReportsLoading] = useState(true);
   const [memoryLoading, setMemoryLoading] = useState(false);
-  const [tracesLoading, setTracesLoading] = useState(false);
+  const [tracesLoading, setTracesLoading] = useState(true);
   const [conversations, setConversations] = useState<ConversationMessage[]>([]);
   const [qaHistory, setQaHistory] = useState<QAHistoryItem[]>([]);
   const [reports, setReports] = useState<any[]>([]);
@@ -103,7 +104,7 @@ const HistoryPage: React.FC = () => {
   const [currentReport, setCurrentReport] = useState<any>(null);
 
   const loadHistory = async () => {
-    setLoading(true);
+    setHistoryLoading(true);
     try {
       const response = await historyAPI.getHistory(100);
       if (response.success && response.data) {
@@ -113,11 +114,12 @@ const HistoryPage: React.FC = () => {
     } catch (error) {
       console.error('加载历史记录失败:', error);
     } finally {
-      setLoading(false);
+      setHistoryLoading(false);
     }
   };
 
   const loadReports = async () => {
+    setReportsLoading(true);
     try {
       const response = await reportAPI.list(50, 0);
       if (response.success && response.data) {
@@ -125,6 +127,8 @@ const HistoryPage: React.FC = () => {
       }
     } catch (error) {
       console.error('加载报告列表失败:', error);
+    } finally {
+      setReportsLoading(false);
     }
   };
 
@@ -215,7 +219,7 @@ const HistoryPage: React.FC = () => {
   const handleDeleteReport = async (reportId: string) => {
     try {
       await reportAPI.delete(reportId);
-      message.success('删除成功');
+      message.success('报告已删除');
       if (previewReport?.id === reportId) {
         setPreviewOpen(false);
       }
@@ -225,24 +229,34 @@ const HistoryPage: React.FC = () => {
     }
   };
 
+  const handleDeleteQA = async (qaId: string) => {
+    try {
+      await historyAPI.deleteQAHistory(qaId);
+      message.success('问答记录已删除');
+      loadHistory();
+    } catch {
+      message.error('删除问答记录失败');
+    }
+  };
+
+  const handleDeleteTrace = async (traceId: string) => {
+    try {
+      await agentLoopAPI.deleteTrace(traceId);
+      message.success('执行轨迹已删除');
+      if (traceDetail?.trace_id === traceId) {
+        setTraceDrawerOpen(false);
+      }
+      loadTraces();
+    } catch {
+      message.error('删除执行轨迹失败');
+    }
+  };
+
   const handleImportToQA = async (report: any) => {
     try {
       const content = report.content || (await reportAPI.get(report.id)).data?.content;
       if (content) {
         navigate('/qa', { state: { reportContent: content, reportTopic: report.topic } });
-      } else {
-        message.error('获取报告内容失败');
-      }
-    } catch {
-      message.error('获取报告内容失败');
-    }
-  };
-
-  const handleImportToPPT = async (report: any) => {
-    try {
-      const content = report.content || (await reportAPI.get(report.id)).data?.content;
-      if (content) {
-        navigate('/ppt', { state: { reportContent: content } });
       } else {
         message.error('获取报告内容失败');
       }
@@ -276,13 +290,7 @@ const HistoryPage: React.FC = () => {
         message.error('导出失败');
         return;
       }
-      const downloadUrl = reportAPI.download(exportRes.data.filename);
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.download = exportRes.data.filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      await reportAPI.downloadBlob(exportRes.data.filename);
       message.success('下载成功');
       setDownloadModalVisible(false);
     } catch {
@@ -292,19 +300,7 @@ const HistoryPage: React.FC = () => {
     }
   };
 
-  const formatTime = (timestamp?: string) => {
-    if (!timestamp) return '-';
-    const normalized = timestamp.includes('T') ? timestamp : timestamp.replace(' ', 'T');
-    const dt = new Date(normalized);
-    if (Number.isNaN(dt.getTime())) return timestamp;
-    return dt.toLocaleString('zh-CN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
+  const formatTime = (timestamp?: string) => formatShanghaiDateTime(timestamp);
 
   const handleExportBibtexFromArchive = async (report: any) => {
     try {
@@ -363,7 +359,7 @@ const HistoryPage: React.FC = () => {
       key: 'reports',
       label: (
         <span>
-          <FileTextOutlined /> 历史报告 ({reports.length})
+          <FileTextOutlined /> 历史报告 ({reportsLoading ? '…' : reports.length})
         </span>
       ),
       children: (
@@ -389,7 +385,9 @@ const HistoryPage: React.FC = () => {
               style={{ width: isMobile ? '100%' : 280 }}
             />
           </Space>
-          {filteredReports.length === 0 ? (
+          {reportsLoading ? (
+            <Skeleton active paragraph={{ rows: 5 }} />
+          ) : filteredReports.length === 0 ? (
             <Empty description={reports.length === 0 ? '暂无历史报告' : '未找到匹配的报告'} />
           ) : (
             <List
@@ -417,9 +415,22 @@ const HistoryPage: React.FC = () => {
                               ? [{ key: 'bibtex', label: '导出 BibTeX', icon: <BookOutlined />, onClick: () => handleExportBibtexFromArchive(item) }]
                               : []),
                             { key: 'qa', label: '导入论文追问', icon: <QuestionCircleOutlined />, onClick: () => handleImportToQA(item) },
-                            { key: 'ppt', label: '导入制作组会 PPT', icon: <FilePptOutlined />, onClick: () => handleImportToPPT(item) },
                             { type: 'divider' },
-                            { key: 'delete', label: '删除报告', danger: true, icon: <DeleteOutlined />, onClick: () => handleDeleteReport(item.id) },
+                            {
+                              key: 'delete',
+                              label: '删除报告',
+                              danger: true,
+                              icon: <DeleteOutlined />,
+                              onClick: () =>
+                                Modal.confirm({
+                                  title: '确定删除此报告吗？',
+                                  content: `删除后不可恢复：${item.topic}`,
+                                  okText: '确认删除',
+                                  okButtonProps: { danger: true },
+                                  cancelText: '取消',
+                                  onOk: () => handleDeleteReport(item.id),
+                                }),
+                            },
                           ],
                         }}
                       >
@@ -443,12 +454,12 @@ const HistoryPage: React.FC = () => {
                       <Button key="qa" type="link" icon={<QuestionCircleOutlined />} onClick={() => handleImportToQA(item)}>
                         追问
                       </Button>,
-                      <Button key="ppt" type="link" icon={<FilePptOutlined />} onClick={() => handleImportToPPT(item)}>
-                        PPT
-                      </Button>,
                       <Popconfirm
                         key="delete"
                         title="确定删除此报告吗？"
+                        description="删除后无法恢复"
+                        okText="删除"
+                        cancelText="取消"
                         onConfirm={() => handleDeleteReport(item.id)}
                       >
                         <Button type="link" danger icon={<DeleteOutlined />}>
@@ -456,6 +467,8 @@ const HistoryPage: React.FC = () => {
                         </Button>
                       </Popconfirm>,
                     ];
+
+                const cleanPreview = item.content_preview ? stripMarkdown(item.content_preview) : '';
 
                 return (
                   <List.Item actions={actions}>
@@ -489,13 +502,13 @@ const HistoryPage: React.FC = () => {
                           <Text type="secondary" style={{ fontSize: 12 }}>
                             {formatTime(item.created_at)}
                           </Text>
-                          {item.content_preview && (
+                          {cleanPreview && (
                             <Paragraph
                               type="secondary"
                               ellipsis={{ rows: 2 }}
                               style={{ margin: '4px 0 0', fontSize: 13 }}
                             >
-                              {item.content_preview}
+                              {cleanPreview}
                             </Paragraph>
                           )}
                         </div>
@@ -514,7 +527,7 @@ const HistoryPage: React.FC = () => {
       key: 'qa',
       label: (
         <span>
-          <QuestionCircleOutlined /> 问答历史 ({qaHistory.length})
+          <QuestionCircleOutlined /> 问答历史 ({historyLoading ? '…' : qaHistory.length})
         </span>
       ),
       children: (
@@ -528,7 +541,9 @@ const HistoryPage: React.FC = () => {
               allowClear
             />
           </div>
-          {filteredQA.length === 0 ? (
+          {historyLoading ? (
+            <Skeleton active paragraph={{ rows: 5 }} />
+          ) : filteredQA.length === 0 ? (
             <Empty description={qaHistory.length === 0 ? '暂无问答历史' : '未找到匹配的问答'} />
           ) : (
             <List
@@ -561,6 +576,18 @@ const HistoryPage: React.FC = () => {
                       >
                         继续对话
                       </Button>,
+                      <Popconfirm
+                        key="delete"
+                        title="确定删除此问答记录吗？"
+                        description="删除后无法恢复"
+                        okText="删除"
+                        cancelText="取消"
+                        onConfirm={() => handleDeleteQA(item.id || item.session_id)}
+                      >
+                        <Button type="link" danger size="small" icon={<DeleteOutlined />}>
+                          删除
+                        </Button>
+                      </Popconfirm>,
                     ]}
                   >
                     <List.Item.Meta
@@ -625,30 +652,43 @@ const HistoryPage: React.FC = () => {
       key: 'traces',
       label: (
         <span>
-          <NodeIndexOutlined /> 执行轨迹 ({traces.length})
+          <NodeIndexOutlined /> 执行轨迹 ({tracesLoading ? '…' : traces.length})
         </span>
       ),
       children: (
         <Card>
-          <Spin spinning={tracesLoading}>
-            {traces.length === 0 ? (
-              <Empty description="暂无 Agent 执行轨迹" />
-            ) : (
-              <List
-                dataSource={traces}
-                renderItem={(trace) => (
-                  <List.Item
-                    actions={[
-                      <Button
-                        key="detail"
-                        type="link"
-                        icon={<EyeOutlined />}
-                        onClick={() => handleInspectTrace(trace.trace_id)}
-                      >
-                        查看轨迹
-                      </Button>,
-                    ]}
-                  >
+          {tracesLoading ? (
+            <Skeleton active paragraph={{ rows: 5 }} />
+          ) : traces.length === 0 ? (
+            <Empty description="暂无 Agent 执行轨迹" />
+          ) : (
+            <List
+              dataSource={traces}
+              renderItem={(trace) => (
+                <List.Item
+                  actions={[
+                    <Button
+                      key="detail"
+                      type="link"
+                      icon={<EyeOutlined />}
+                      onClick={() => handleInspectTrace(trace.trace_id)}
+                    >
+                      查看轨迹
+                    </Button>,
+                    <Popconfirm
+                      key="delete"
+                      title="确定删除此执行轨迹吗？"
+                      description="删除后无法恢复"
+                      okText="删除"
+                      cancelText="取消"
+                      onConfirm={() => handleDeleteTrace(trace.trace_id)}
+                    >
+                      <Button type="link" danger icon={<DeleteOutlined />}>
+                        删除
+                      </Button>
+                    </Popconfirm>,
+                  ]}
+                >
                     <List.Item.Meta
                       title={
                         <Space wrap size={6}>
@@ -678,8 +718,7 @@ const HistoryPage: React.FC = () => {
                 )}
                 pagination={{ pageSize: 10 }}
               />
-            )}
-          </Spin>
+          )}
         </Card>
       ),
     },
@@ -687,12 +726,14 @@ const HistoryPage: React.FC = () => {
       key: 'conversations',
       label: (
         <span>
-          <HistoryOutlined /> 对话历史 ({conversations.length})
+          <HistoryOutlined /> 对话历史 ({historyLoading ? '…' : conversations.length})
         </span>
       ),
       children: (
         <Card>
-          {conversations.length === 0 ? (
+          {historyLoading ? (
+            <Skeleton active paragraph={{ rows: 4 }} />
+          ) : conversations.length === 0 ? (
             <Empty description="暂无对话历史" />
           ) : (
             <List
@@ -796,21 +837,19 @@ const HistoryPage: React.FC = () => {
             loadReports();
             loadTraces();
           }}
-          loading={loading}
+          loading={historyLoading || reportsLoading || tracesLoading}
           size={isMobile ? 'small' : 'middle'}
         >
           刷新全部
         </Button>
       </div>
 
-      <Spin spinning={loading}>
-        <Tabs
-          activeKey={activeTab}
-          onChange={setActiveTab}
-          items={tabItems}
-          size={isMobile ? 'small' : 'middle'}
-        />
-      </Spin>
+      <Tabs
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        items={tabItems}
+        size={isMobile ? 'small' : 'middle'}
+      />
 
       {/* 历史报告完整阅读抽屉 */}
       <Drawer

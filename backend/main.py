@@ -3,8 +3,9 @@ Multi-Agent Report Generator - 主应用入口
 """
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -12,6 +13,8 @@ import os
 import sys
 import time
 import logging
+
+from utils.helpers import SHANGHAI_TZ, now_shanghai, now_shanghai_iso
 
 # Windows 控制台强制 UTF-8，避免日志含 emoji/中文时报错
 if hasattr(sys.stdout, "reconfigure"):
@@ -43,10 +46,24 @@ try:
 except Exception:
     pass
 
+class ShanghaiFormatter(logging.Formatter):
+    """统一日志时间戳为 Asia/Shanghai (UTC+8)"""
+    def formatTime(self, record, datefmt=None):
+        dt = datetime.fromtimestamp(record.created, tz=SHANGHAI_TZ)
+        if datefmt:
+            return dt.strftime(datefmt)
+        return dt.isoformat(timespec="seconds")
+
+
+_log_formatter = ShanghaiFormatter(
+    "%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+for _h in _log_handlers:
+    _h.setFormatter(_log_formatter)
+
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S",
     handlers=_log_handlers,
 )
 logger = logging.getLogger(__name__)
@@ -74,9 +91,10 @@ class PollingFilter(logging.Filter):
 uvicorn_logger = logging.getLogger("uvicorn.access")
 uvicorn_logger.addFilter(PollingFilter())
 
-from api.router import router, load_tasks, _get_agent_loop_engine
+from api.router import router, load_tasks, _get_agent_loop_engine, _get_default_llm
 
 _APP_STARTED_AT = time.monotonic()
+_IS_PRODUCTION = os.getenv("APP_ENV", "development").lower() == "production"
 
 
 def _mask_secret(value: str) -> str:
@@ -95,7 +113,7 @@ async def lifespan(app: FastAPI):
     logger.info("=" * 50)
     logger.info("Multi-Agent Report Generator 启动中...")
     logger.info("=" * 50)
-    logger.info(f"启动时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    logger.info(f"启动时间: {now_shanghai().strftime('%Y-%m-%d %H:%M:%S')} (Asia/Shanghai)")
 
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if api_key and not api_key.startswith("your_"):
@@ -116,29 +134,58 @@ async def lifespan(app: FastAPI):
 
     logger.info("=" * 50)
     logger.info("应用启动完成!")
-    logger.info("API文档: http://0.0.0.0:8081/docs")
+    if not _IS_PRODUCTION:
+        logger.info("API文档: http://0.0.0.0:8081/docs")
+    else:
+        logger.info("生产模式：已关闭 /docs、/redoc 与 /openapi.json")
     logger.info("=" * 50)
 
     yield
 
     logger.info("=" * 50)
     logger.info("应用关闭中...")
-    logger.info(f"关闭时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    logger.info(f"关闭时间: {now_shanghai().strftime('%Y-%m-%d %H:%M:%S')} (Asia/Shanghai)")
     logger.info("=" * 50)
 
 
-# 创建FastAPI应用
+# 创建FastAPI应用（生产环境关闭 Swagger / ReDoc / OpenAPI 暴露）
 app = FastAPI(
-    title="Multi-Agent Report Generator",
-    description="多智能体报告生成系统",
-    version="1.1.0",
+    title="PaperPilot Academic Research Workbench",
+    description="学术论文精读、多论文对比与文献综述多智能体工作台",
+    version="1.2.0",
     lifespan=lifespan,
+    docs_url=None if _IS_PRODUCTION else "/docs",
+    redoc_url=None if _IS_PRODUCTION else "/redoc",
+    openapi_url=None if _IS_PRODUCTION else "/openapi.json",
 )
 
-# 配置CORS（从环境变量读取允许的域名，默认允许本地开发）
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    """为所有响应注入标准安全响应头（防御点击劫持、MIME 嗅探与 XSS）"""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if not _IS_PRODUCTION and request.url.path in ("/docs", "/redoc"):
+        csp = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "img-src 'self' data: https://fastapi.tiangolo.com; "
+            "frame-ancestors 'none'"
+        )
+    else:
+        csp = "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    response.headers.setdefault("Content-Security-Policy", csp)
+    return response
+
+
+# 配置CORS（从环境变量读取允许的域名，禁止通配符 + credentials 组合）
 _cors_origins_env = os.getenv("CORS_ORIGINS", "")
 if _cors_origins_env:
-    _cors_origins = [o.strip() for o in _cors_origins_env.split(",") if o.strip()]
+    _cors_origins = [o.strip() for o in _cors_origins_env.split(",") if o.strip() and o.strip() != "*"]
 else:
     _cors_origins = [
         "http://localhost:3000",
@@ -157,47 +204,64 @@ app.add_middleware(
     allow_origin_regex=r"^https://[a-zA-Z0-9-]+\.app\.github\.dev$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
-    expose_headers=["*"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "X-Requested-With"],
+    expose_headers=["Content-Disposition"],
     max_age=600,
 )
 
-# 挂载静态文件目录
+# 挂载数据目录
 os.makedirs("./data", exist_ok=True)
 os.makedirs("./data/uploads", exist_ok=True)
 os.makedirs("./data/exports", exist_ok=True)
-os.makedirs("./data/ppt", exist_ok=True)
 os.makedirs("./data/memory", exist_ok=True)
+os.makedirs("./data/qa_history", exist_ok=True)
 
 # 注册路由
 app.include_router(router)
 
 
+@app.get("/robots.txt", response_class=PlainTextResponse)
+async def robots_txt():
+    """爬虫访问协议，禁止抓取 API 与用户数据路由"""
+    return "User-agent: *\nDisallow: /api/\nDisallow: /logs\nDisallow: /history\n"
+
+
 @app.get("/")
 async def root():
     """根路径"""
-    return {
-        "message": "Welcome to Multi-Agent Report Generator",
+    payload = {
+        "message": "Welcome to PaperPilot Academic Research Workbench",
         "version": app.version,
-        "docs": "/docs",
     }
+    if not _IS_PRODUCTION:
+        payload["docs"] = "/docs"
+    return payload
 
 
 @app.get("/health")
-async def health():
-    """结构化健康检查"""
+async def health(probe: bool = False):
+    """结构化健康检查（含带缓存的 LLM 真实连通性探活）"""
     engine = _get_agent_loop_engine()
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    llm = _get_default_llm()
+    llm_health = await llm.check_health(force=probe)
     tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
+    tavily_ok = bool(tavily_key and not tavily_key.startswith("your_"))
+    data_writable = os.access("./data", os.W_OK)
+    overall = "healthy" if (data_writable and llm_health.get("reachable")) else "degraded"
     return {
-        "status": "healthy",
+        "status": overall,
         "version": app.version,
+        "timestamp": now_shanghai_iso(),
         "uptime_seconds": round(time.monotonic() - _APP_STARTED_AT, 1),
         "checks": {
-            "llm_configured": bool(api_key and not api_key.startswith("your_")),
-            "tavily_configured": bool(tavily_key and not tavily_key.startswith("your_")),
+            "llm_configured": llm_health.get("configured", False),
+            "llm_reachable": llm_health.get("reachable", False),
+            "llm_provider": llm_health.get("provider"),
+            "llm_error": llm_health.get("error"),
+            "llm_checked_at": llm_health.get("checked_at"),
+            "tavily_configured": tavily_ok,
             "tools_registered": len(engine.tool_registry.get_all_tools()),
-            "data_dir_writable": os.access("./data", os.W_OK),
+            "data_dir_writable": data_writable,
         },
     }
 

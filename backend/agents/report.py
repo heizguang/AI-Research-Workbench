@@ -10,6 +10,7 @@ from typing import List, Dict, Any, Optional
 
 from .base import Agent, Task
 from prompts import report as report_prompts
+from utils.helpers import sanitize_output_references
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +109,7 @@ class ReportAgent(Agent):
         """基于文档生成报告"""
         prompt = self._append_requirements(report_prompts.generate_from_document(content, topic, format), additional_requirements)
         report = await self.think(prompt)
+        report = sanitize_output_references(report)
 
         return {
             "topic": topic,
@@ -170,53 +172,62 @@ class ReportAgent(Agent):
         return sections
 
     def _extract_and_format_references(self, report: str) -> str:
-        """从报告末尾提取结构化参考文献 JSON，格式化为 ## 参考文献章节"""
+        """从报告末尾提取结构化参考文献 JSON，格式化为 ## 参考文献章节，并清理占位条目与假链接"""
         match = re.search(
             r'__REFS_START__\s*(\[.*?\])\s*__REFS_END__',
             report, re.DOTALL
         )
         if not match:
-            return report
+            return sanitize_output_references(report)
 
         json_str = match.group(1).strip()
         try:
             refs = json.loads(json_str)
         except json.JSONDecodeError:
             logger.warning(f"[ReportAgent] 参考文献 JSON 解析失败，保留原文")
-            return report
+            return sanitize_output_references(report)
 
+        base_report = sanitize_output_references(report[:match.start()].rstrip())
         if not isinstance(refs, list) or len(refs) == 0:
-            # 空数组或无效格式，直接移除 JSON 块
-            return report[:match.start()].rstrip()
+            return base_report
 
-        # 格式化为 Markdown 参考文献章节
-        lines = ["\n\n## 参考文献\n"]
-        for i, ref in enumerate(refs, 1):
-            title = ref.get("title", "").strip()
-            author = ref.get("author", "").strip()
-            year = ref.get("year", "").strip()
-            url = ref.get("url", "").strip()
-
-            if not title:
+        placeholder_re = re.compile(r"^\[.*\]$|论文标题|若有|待补充|placeholder", re.IGNORECASE)
+        lines: list[str] = []
+        valid_idx = 0
+        for ref in refs:
+            if not isinstance(ref, dict):
                 continue
+            title = str(ref.get("title", "") or "").strip()
+            author = str(ref.get("author", "") or "").strip()
+            year = str(ref.get("year", "") or "").strip()
+            url = str(ref.get("url", "") or "").strip()
 
-            # 组装文献描述
+            if not title or placeholder_re.search(title):
+                continue
+            if placeholder_re.search(author):
+                author = ""
+            if placeholder_re.search(year):
+                year = ""
+            # 仅保留真实 http/https 链接，严禁保留 `#` 或占位 URL
+            if not (url.startswith("http://") or url.startswith("https://")):
+                url = ""
+
+            valid_idx += 1
             parts = []
             if author:
                 parts.append(author)
-            if title:
-                parts.append(f"*{title}*")
+            parts.append(f"*{title}*")
             if year:
                 parts.append(f"({year})")
-            desc = ". ".join(parts) if parts else title
+            desc = ". ".join(parts)
 
-            # 有 URL 就加链接，没有就只写文献信息
             if url:
-                lines.append(f"{i}. {desc}. [查看原文]({url})")
+                lines.append(f"{valid_idx}. {desc}. [查看原文]({url})")
             else:
-                lines.append(f"{i}. {desc}.")
+                lines.append(f"{valid_idx}. {desc}.")
 
-        formatted = "\n".join(lines)
-        # 替换 JSON 块为格式化的参考文献章节
-        cleaned_report = report[:match.start()].rstrip() + formatted
-        return cleaned_report
+        if not lines:
+            return base_report
+
+        formatted = "\n\n## 参考文献\n" + "\n".join(lines)
+        return base_report + formatted

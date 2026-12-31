@@ -14,7 +14,7 @@ from core.agent_loop import AgentLoopEngine, LoopEvent, _TaskStreamChannel
 from core.tool_registry import registry
 from tools.ask_user import AskUserTool, set_user_answer
 from services.report_service import ReportService
-from api.router import _extract_pptx_path
+from utils.helpers import sanitize_log_line, sanitize_output_references, strip_markdown_preview
 
 
 @pytest.mark.asyncio
@@ -109,10 +109,24 @@ async def test_ask_user_matches_real_tool_call_id_and_emits_sse():
     assert emitted[0].tool_call_id == "call_exact_99"
 
 
-def test_extract_pptx_path_cross_platform():
-    assert _extract_pptx_path(r"已保存至 H:\AI-Research-Workbench\data\ppt\demo deck.pptx 完成") == r"H:\AI-Research-Workbench\data\ppt\demo deck.pptx"
-    assert _extract_pptx_path("输出文件 /app/data/ppt/slides.pptx") == "/app/data/ppt/slides.pptx"
-    assert _extract_pptx_path('{"pptx_path": "./data/ppt/a.pptx"}') == "./data/ppt/a.pptx"
+def test_sanitizers_and_markdown_preview():
+    # M3 + M7: 清除占位式文献条目与 # 假链接
+    bad = "无法找到 ZQX9999。\n\n## 参考来源\n1. ZQX9999. [论文标题] — DOI: [若有]\n2. [空链接](#)"
+    cleaned = sanitize_output_references(bad)
+    assert "[论文标题]" not in cleaned
+    assert "](#)" not in cleaned
+
+    # M7: Markdown 预览去符号
+    preview = strip_markdown_preview("# 标题\n\n**加粗** 与 `code` 以及 [Paper](https://arxiv.org/abs/1706.03762)")
+    assert "#" not in preview and "**" not in preview and "`" not in preview
+    assert "Paper" in preview
+
+    # M7: 日志脱敏与冗长 JSON 压缩
+    long_json = json.dumps({"api_key": "sk-1234567890abcdef", "payload": "x" * 300})
+    redacted = sanitize_log_line(f"INFO Bearer eyJhbGciOiJIUzI1NiJ9.abcdef {long_json}")
+    assert "sk-1234567890abcdef" not in redacted
+    assert "eyJhbGciOiJIUzI1NiJ9" not in redacted
+    assert "<JSON object:" in redacted
 
 
 @pytest.mark.asyncio

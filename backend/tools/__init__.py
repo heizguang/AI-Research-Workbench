@@ -7,7 +7,6 @@ from .web_search import WebSearchTool
 from .file_ops import ReadFileTool, WriteFileTool
 from .code_runner import RunCodeTool
 from .report_gen import GenerateReportTool, ModifyReportTool
-from .ppt_gen import GeneratePPTTool
 from .ask_user import AskUserTool
 from .arxiv_tools import ArxivSearchTool, FetchArxivPaperTool
 from .citation_verifier import VerifyCitationsTool
@@ -55,13 +54,6 @@ def register_all_tools():
     registry.register(Tool(
         name=mr.name, description=mr.description, parameters=mr.parameters,
         execute=mr.execute, timeout=mr.timeout, group="report"
-    ))
-
-    # generate_ppt: 属于 ppt 分组
-    gp = GeneratePPTTool()
-    registry.register(Tool(
-        name=gp.name, description=gp.description, parameters=gp.parameters,
-        execute=gp.execute, timeout=gp.timeout, group="ppt"
     ))
 
     # ask_user: 属于 full 分组

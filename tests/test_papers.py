@@ -272,44 +272,41 @@ def test_pdf_prompt_injection_detection_and_sanitization(tmp_path):
     assert scan_ben["injection_detected"] is False
 
 
-def test_papers_api_routes_and_security(client):
-    # 1. 启动后应注册 11 个内置工具（含 3 个学术垂类工具）
-    tools_resp = client.get("/api/agent-loop/tools")
+def test_papers_api_routes_and_security(client, admin_headers):
+    # 1. 启动后应注册 10 个内置工具（含 3 个学术垂类工具，已下线 generate_ppt）
+    tools_resp = client.get("/api/agent-loop/tools", headers=admin_headers)
     assert tools_resp.status_code == 200
     tool_names = {t["name"] for t in tools_resp.json()["data"]["tools"]}
     assert {"arxiv_search", "fetch_arxiv_paper", "verify_citations"}.issubset(tool_names)
-    assert len(tool_names) >= 11
+    assert "generate_ppt" not in tool_names
+    assert len(tool_names) >= 10
 
-    # 2. PPT 模板应包含学术组会/综述/答辩模板
-    tpl_resp = client.get("/api/ppt/templates")
-    assert tpl_resp.status_code == 200
-    tpl_names = [t["name"] for t in tpl_resp.json()["data"]]
-    assert "组会论文精读" in tpl_names
-    assert "文献综述汇报" in tpl_names
-
-    # 3. /api/papers/fetch 与 /api/agent-loop/run 拦截非法 arXiv ID / 路径穿越
-    bad_fetch = client.post("/api/papers/fetch", json={"arxiv_id": "../../etc/passwd"})
+    # 2. /api/papers/fetch 与 /api/agent-loop/run 拦截非法 arXiv ID / 路径穿越
+    bad_fetch = client.post("/api/papers/fetch", json={"arxiv_id": "../../etc/passwd"}, headers=admin_headers)
     assert bad_fetch.status_code == 400
 
     bad_run_id = client.post(
         "/api/agent-loop/run",
         json={"goal": "精读论文", "arxiv_ids": ["http://127.0.0.1/secret"]},
+        headers=admin_headers,
     )
     assert bad_run_id.status_code == 400
 
     bad_run_file = client.post(
         "/api/agent-loop/run",
         json={"goal": "对比文档", "file_paths": ["../../backend/.env"]},
+        headers=admin_headers,
     )
     assert bad_run_file.status_code == 400
 
-    # 4. 引用溯源核验接口
+    # 3. 引用溯源核验接口
     ver_resp = client.post(
         "/api/papers/verify-citations",
         json={
             "report_text": "结合 [arXiv:1706.03762] [P3] 的多头注意力机制。",
             "known_arxiv_ids": ["1706.03762"],
         },
+        headers=admin_headers,
     )
     assert ver_resp.status_code == 200
     vdata = ver_resp.json()["data"]
@@ -317,7 +314,7 @@ def test_papers_api_routes_and_security(client):
     assert vdata["grounding_rate"] == 1.0
     assert "@article{" in vdata["bibtex"]
 
-    # 5. 保存带学术元数据的报告并在列表接口回显
+    # 4. 保存带学术元数据的报告并在列表接口回显
     save_resp = client.post(
         "/api/reports/save",
         json={
@@ -332,11 +329,12 @@ def test_papers_api_routes_and_security(client):
                 "bibtex": vdata["bibtex"],
             },
         },
+        headers=admin_headers,
     )
     assert save_resp.status_code == 200
     rid = save_resp.json()["data"]["report_id"]
 
-    list_resp = client.get("/api/reports/list?limit=10")
+    list_resp = client.get("/api/reports/list?limit=10", headers=admin_headers)
     assert list_resp.status_code == 200
     matched = [item for item in list_resp.json()["data"] if item["id"] == rid]
     assert len(matched) == 1
@@ -346,5 +344,5 @@ def test_papers_api_routes_and_security(client):
     assert matched[0]["has_bibtex"] is True
 
     # 清理测试报告
-    del_resp = client.delete(f"/api/reports/{rid}")
+    del_resp = client.delete(f"/api/reports/{rid}", headers=admin_headers)
     assert del_resp.status_code == 200

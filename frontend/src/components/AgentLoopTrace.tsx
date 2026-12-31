@@ -50,7 +50,6 @@ const toolIcons: Record<string, React.ReactNode> = {
   run_code: <CodeOutlined />,
   generate_report: <FileTextOutlined />,
   modify_report: <FileTextOutlined />,
-  generate_ppt: <FileTextOutlined />,
   ask_user: <QuestionCircleOutlined />,
 };
 
@@ -182,13 +181,20 @@ const AgentLoopTrace: React.FC<AgentLoopTraceProps> = ({
   }
 
   const collapseItems = groups.map((group, gIdx) => {
-    const isActiveGroup = gIdx === groups.length - 1 && status === 'running';
+    const isLastGroup = gIdx === groups.length - 1;
+    const isActiveGroup = isLastGroup && status === 'running';
+    const isInterruptedGroup = isLastGroup && status === 'interrupted';
+    const isFailedGroup = isLastGroup && status === 'failed';
     return {
       key: group.key,
       label: (
         <Space size={8}>
           {isActiveGroup ? (
             <Spin indicator={<LoadingOutlined style={{ fontSize: 13 }} spin />} size="small" />
+          ) : isInterruptedGroup ? (
+            <StopOutlined style={{ color: '#d97706', fontSize: 13 }} />
+          ) : isFailedGroup ? (
+            <ExclamationCircleOutlined style={{ color: '#dc2626', fontSize: 13 }} />
           ) : (
             <CheckCircleOutlined style={{ color: '#16a34a', fontSize: 13 }} />
           )}
@@ -225,6 +231,22 @@ const AgentLoopTrace: React.FC<AgentLoopTraceProps> = ({
             }
 
             if (step.kind === 'tool') {
+              const isStillRunning = Boolean(step.running && status === 'running');
+              const wasInterrupted = Boolean(step.running && status === 'interrupted');
+              const wasTerminated = Boolean(step.running && status === 'failed');
+              const tagColor = isStillRunning
+                ? 'processing'
+                : wasInterrupted
+                  ? 'warning'
+                  : wasTerminated
+                    ? 'error'
+                    : 'blue';
+              const displayContent = wasInterrupted
+                ? '任务已停止，工具调用已中止'
+                : wasTerminated
+                  ? '任务异常终止'
+                  : step.content;
+
               return (
                 <div
                   key={step.key}
@@ -235,14 +257,23 @@ const AgentLoopTrace: React.FC<AgentLoopTraceProps> = ({
                     background: '#ffffff',
                   }}
                 >
-                  <Space size={6} style={{ marginBottom: 4 }}>
-                    <Tag color={step.running ? 'processing' : 'blue'} style={{ margin: 0, fontSize: 11 }}>
-                      {step.running ? <LoadingOutlined spin style={{ marginRight: 4 }} /> : (toolIcons[step.tool || ''] || <ToolOutlined />)}
+                  <Space size={6} style={{ marginBottom: 4 }} wrap>
+                    <Tag color={tagColor} style={{ margin: 0, fontSize: 11 }}>
+                      {isStillRunning ? (
+                        <LoadingOutlined spin style={{ marginRight: 4 }} />
+                      ) : wasInterrupted ? (
+                        <StopOutlined style={{ marginRight: 4 }} />
+                      ) : wasTerminated ? (
+                        <ExclamationCircleOutlined style={{ marginRight: 4 }} />
+                      ) : (
+                        toolIcons[step.tool || ''] || <ToolOutlined />
+                      )}
                       {' '}{step.tool}
+                      {wasInterrupted ? ' (已中止)' : wasTerminated ? ' (已终止)' : ''}
                     </Tag>
-                    {step.content && (
+                    {displayContent && (
                       <Text type="secondary" style={{ fontSize: 11 }}>
-                        {step.content}
+                        {displayContent}
                       </Text>
                     )}
                   </Space>

@@ -12,6 +12,7 @@ import {
   Input,
   List,
   Modal,
+  Result,
   Row,
   Segmented,
   Select,
@@ -33,17 +34,15 @@ import {
   DownloadOutlined,
   EditOutlined,
   ExperimentOutlined,
-  FilePptOutlined,
   FileTextOutlined,
   InboxOutlined,
-  LayoutOutlined,
   PlusOutlined,
   QuestionCircleOutlined,
+  ReloadOutlined,
   SafetyCertificateOutlined,
   SearchOutlined,
   SettingOutlined,
   StopOutlined,
-  ThunderboltOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import MarkdownRenderer from '../components/MarkdownRenderer';
@@ -53,25 +52,23 @@ import ToolConfigPanel from '../components/ToolConfigPanel';
 import {
   agentLoopAPI,
   documentAPI,
-  getBackendBase,
+  healthAPI,
   paperAPI,
-  pptAPI,
   reportAPI,
 } from '../services/api';
 import {
   ArxivPaper,
-  CanvasFormat,
   CitationReport,
+  HealthStatus,
   LoopEvent,
-  PPTConfig,
-  PPTTemplateItem,
   Report,
   ReportFormat,
   ReportMode,
   ResearchMode,
   ToolInfo,
 } from '../types';
-import { copyToClipboard } from '../utils';
+import { copyToClipboard, formatElapsedDuration } from '../utils';
+import { useAuth } from '../contexts/AuthContext';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useResponsive } from '../hooks/useResponsive';
 
@@ -115,6 +112,7 @@ const normalizeIdInput = (raw: string): string[] => {
 
 const ReportPage: React.FC = () => {
   const { isMobile } = useResponsive();
+  const { isAdmin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [form] = Form.useForm();
@@ -131,30 +129,18 @@ const ReportPage: React.FC = () => {
   const [previewingPaperId, setPreviewingPaperId] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [report, setReport] = useState<Report | null>(null);
   const [citationReport, setCitationReport] = useState<CitationReport | null>(null);
   const [verifyingCitations, setVerifyingCitations] = useState(false);
   const [citationModalOpen, setCitationModalOpen] = useState(false);
+  const [healthInfo, setHealthInfo] = useState<HealthStatus | null>(null);
 
   const [progressStatus, setProgressStatus] = useState('');
+  const [taskError, setTaskError] = useState<string | null>(null);
   const [modifying, setModifying] = useState(false);
   const [showModify, setShowModify] = useState(false);
   const [editContent, setEditContent] = useState('');
-  const [pptLoading, setPptLoading] = useState(false);
-  const [showPPTConfig, setShowPPTConfig] = useState(false);
-  const [pptConfig, setPptConfig] = useState<PPTConfig>({
-    template: 'group_meeting',
-    style: 'professional',
-    canvasFormat: 'ppt169',
-    imageGeneration: false,
-    imageStyle: 'realistic',
-    colorScheme: 'blue',
-  });
-  const [templateItems, setTemplateItems] = useState<PPTTemplateItem[]>([]);
-  const [templates, setTemplates] = useState<{
-    layouts: Record<string, { summary?: string; canvas_format?: string; page_count?: number; primary_color?: string }>;
-    brands: Record<string, { summary?: string; primary_color?: string }>;
-  }>({ layouts: {}, brands: {} });
 
   // 支持多份本地论文 PDF/Word 上传
   const [uploadedFiles, setUploadedFiles] = useState<Array<{ name: string; path: string }>>([]);
@@ -208,36 +194,34 @@ const ReportPage: React.FC = () => {
 
   useEffect(() => {
     loadTools();
+    healthAPI
+      .check()
+      .then((res) => setHealthInfo(res))
+      .catch(() => {});
   }, []);
 
+  // 运行计时器（L5：生成类任务展示已耗时与预计时长）
   useEffect(() => {
-    const loadTemplates = async () => {
-      try {
-        const response = await pptAPI.getTemplates();
-        if (response.success && response.data) {
-          setTemplateItems(response.data.items || []);
-          setTemplates({
-            layouts: response.data.layouts || {},
-            brands: response.data.brands || {},
-          });
-        }
-      } catch (err) {
-        console.error('加载模板失败:', err);
-      }
-    };
-    loadTemplates();
-  }, []);
+    if (!loading) {
+      setElapsedSeconds(0);
+      return;
+    }
+    setElapsedSeconds(0);
+    const timer = setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [loading]);
 
   // SSE 与长轮询控制器
   const abortControllerRef = useRef<AbortController | null>(null);
   const modifyAbortRef = useRef<AbortController | null>(null);
-  const pptAbortRef = useRef<AbortController | null>(null);
+  const lastRequestRef = useRef<any>(null);
 
   useEffect(() => {
     return () => {
       abortControllerRef.current?.abort();
       modifyAbortRef.current?.abort();
-      pptAbortRef.current?.abort();
     };
   }, []);
 
@@ -264,24 +248,32 @@ const ReportPage: React.FC = () => {
       message.warning('请输入有效的 arXiv ID 或链接（例如 1706.03762 或 2305.10601）');
       return;
     }
-    setSelectedPapers((prev) => {
-      const existing = new Set(prev.map((p) => p.arxiv_id));
-      const added = ids
-        .filter((id) => !existing.has(id))
-        .map((id) => ({ arxiv_id: id }));
-      const next = [...prev, ...added];
-      if (next.length >= 2 && researchMode === 'single_paper') {
-        setResearchMode('paper_compare');
-      }
-      return next;
-    });
+    const existingSet = new Set(selectedPapers.map((p) => p.arxiv_id));
+    const addedIds = ids.filter((id) => !existingSet.has(id));
+    const duplicateIds = ids.filter((id) => existingSet.has(id));
+
+    if (addedIds.length === 0) {
+      message.info(`论文 ${duplicateIds.map((id) => `arXiv:${id}`).join('、')} 已在论文篮中`);
+      setArxivIdInput('');
+      return;
+    }
+
+    const next = [...selectedPapers, ...addedIds.map((id) => ({ arxiv_id: id }))];
+    setSelectedPapers(next);
+    if (next.length >= 2 && researchMode === 'single_paper') {
+      setResearchMode('paper_compare');
+    }
     if (!form.getFieldValue('topic')) {
       form.setFieldsValue({
-        topic: ids.length >= 2 ? `多论文对比: ${ids.join(' vs ')}` : `arXiv:${ids[0]} 深度精读`,
+        topic: next.length >= 2 ? `多论文对比: ${next.map((p) => p.arxiv_id).join(' vs ')}` : `arXiv:${addedIds[0]} 深度精读`,
       });
     }
     setArxivIdInput('');
-    message.success(`已添加 ${ids.length} 篇 arXiv 论文至待读论文篮`);
+    if (duplicateIds.length > 0) {
+      message.success(`已新增 ${addedIds.length} 篇 arXiv 论文（${duplicateIds.length} 篇已在论文篮中，已跳过）`);
+    } else {
+      message.success(`已添加 ${addedIds.length} 篇 arXiv 论文至待读论文篮`);
+    }
   };
 
   const handleSearchArxiv = async (overrideQuery?: string) => {
@@ -393,17 +385,21 @@ const ReportPage: React.FC = () => {
     const tid = currentTaskId;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    let serverStopped = false;
     if (tid) {
       try {
-        await agentLoopAPI.interrupt(tid);
+        const res = await agentLoopAPI.interrupt(tid);
+        serverStopped = Boolean(res?.data?.server_stopped ?? res?.success);
       } catch (err) {
         console.error('发送中断请求失败:', err);
       }
     }
+    setCurrentTaskId('');
     setLoading(false);
     setTraceStatus('interrupted');
     setProgressStatus('');
-    message.info('已停止任务');
+    setTaskError(null);
+    message.info(serverStopped ? '任务已停止（服务端已中止执行）' : '任务已停止');
   };
 
   const handleAskUserReply = async (toolCallId: string, answer: string) => {
@@ -473,8 +469,10 @@ const ReportPage: React.FC = () => {
     const filePaths = uploadedFiles.map((f) => f.path);
     const arxivIds = selectedPapers.map((p) => p.arxiv_id);
 
+    // H3 前端硬拦截：多篇对比模式少于 2 篇直接阻止提交，避免无效任务消耗 LLM 额度
     if (researchMode === 'paper_compare' && filePaths.length + arxivIds.length < 2) {
-      message.warning('多篇对比模式建议至少选择 2 篇论文（可通过 arXiv 检索或上传 PDF），也可以直接让 Agent 自动检索对比');
+      message.warning('多篇对比模式至少需要选择 2 篇论文（请通过 arXiv 检索加入论文篮或上传本地 PDF）');
+      return;
     }
 
     const requestData: any = {
@@ -486,7 +484,16 @@ const ReportPage: React.FC = () => {
       include_search: filePaths.length > 0 || arxivIds.length > 0 ? includeSearchWithFile : true,
     };
     delete requestData.file;
+    lastRequestRef.current = requestData;
     await executeGenerate(requestData);
+  };
+
+  const handleRetryLast = async () => {
+    if (lastRequestRef.current) {
+      await executeGenerate(lastRequestRef.current);
+    } else {
+      form.submit();
+    }
   };
 
   const executeGenerate = async (requestData: any) => {
@@ -496,6 +503,7 @@ const ReportPage: React.FC = () => {
     setLoading(true);
     setReport(null);
     setCitationReport(null);
+    setTaskError(null);
     setTraceEvents([]);
     setTraceStatus('running');
     setCurrentTaskId('');
@@ -639,44 +647,65 @@ const ReportPage: React.FC = () => {
             }
           } else if (event.type === 'done') {
             terminalHandledRef.current = true;
-            const content = reportContentRef.current || event.result || '';
-            if (content) {
-              setReport((prev) => ({
-                id: prev?.id,
-                topic: requestData.topic,
-                content,
-                mode: reportMode,
-                format: 'markdown',
-                sections: [],
-                created_at: prev?.created_at || new Date().toISOString(),
-              }));
-              persistReportWithVerification(requestData.topic, content);
-            }
-            if (event.status === 'max_loops_reached') {
-              setTraceStatus('completed');
-              message.warning('已达到推理轮次上限，返回当前结果');
+            const errStatuses = new Set(['llm_error', 'consecutive_failures', 'token_exhausted', 'failed']);
+            if (event.status && errStatuses.has(event.status)) {
+              const errText = event.content || event.result || '模型服务调用异常，请检查模型配置或稍后重试';
+              setTraceStatus('failed');
+              setTaskError(errText);
+              message.error(errText);
             } else if (event.status === 'interrupted') {
               setTraceStatus('interrupted');
-              message.info('已停止任务');
-            } else if (content) {
-              setTraceStatus('completed');
-              message.success('论文精读/综述生成完成！');
+              setTaskError(null);
+              message.info('任务已停止');
             } else {
-              setTraceStatus('completed');
+              const content = reportContentRef.current || event.result || '';
+              if (content) {
+                setReport((prev) => ({
+                  id: prev?.id,
+                  topic: requestData.topic,
+                  content,
+                  mode: reportMode,
+                  format: 'markdown',
+                  sections: [],
+                  created_at: prev?.created_at || new Date().toISOString(),
+                }));
+                persistReportWithVerification(requestData.topic, content);
+              }
+              if (event.status === 'max_loops_reached') {
+                setTraceStatus('completed');
+                message.warning('已达到推理轮次上限，返回当前结果');
+              } else if (content) {
+                setTraceStatus('completed');
+                message.success('论文精读/综述生成完成！');
+              } else {
+                setTraceStatus('completed');
+              }
             }
             setLoading(false);
             setProgressStatus('');
           } else if (event.type === 'error') {
             terminalHandledRef.current = true;
+            const errMsg = event.content || '任务执行失败';
             setLoading(false);
             setTraceStatus('failed');
+            setTaskError(errMsg);
             setProgressStatus('');
-            message.error(event.content || '任务执行失败');
+            message.error(errMsg);
           }
         },
-        () => {
+        (donePayload) => {
           setLoading(false);
           setProgressStatus('');
+          const doneStatus = donePayload?.status;
+          if (doneStatus === 'interrupted') {
+            setTraceStatus('interrupted');
+            return;
+          }
+          if (doneStatus === 'llm_error' || doneStatus === 'failed' || doneStatus === 'consecutive_failures') {
+            setTraceStatus('failed');
+            setTaskError((prev) => prev || '任务执行失败，请检查模型服务或重试');
+            return;
+          }
           setTraceStatus((prev) => (prev === 'running' ? 'completed' : prev));
           if (!terminalHandledRef.current && reportContentRef.current) {
             persistReportWithVerification(requestData.topic, reportContentRef.current);
@@ -687,6 +716,7 @@ const ReportPage: React.FC = () => {
           terminalHandledRef.current = true;
           setLoading(false);
           setTraceStatus('failed');
+          setTaskError(error || '流式连接出错');
           setProgressStatus('');
           message.error(error || '流式连接出错');
         },
@@ -694,10 +724,12 @@ const ReportPage: React.FC = () => {
 
       abortControllerRef.current = controller;
     } catch (err: any) {
+      const detail = err?.response?.data?.detail || err.message || '启动任务失败';
       setLoading(false);
       setTraceStatus('failed');
+      setTaskError(detail);
       setProgressStatus('');
-      message.error(err?.response?.data?.detail || err.message || '启动任务失败');
+      message.error(detail);
     }
   };
 
@@ -795,14 +827,7 @@ const ReportPage: React.FC = () => {
     try {
       const response = await reportAPI.export(report.content, format);
       if (response.success && response.data) {
-        const downloadUrl = reportAPI.download(response.data.filename);
-        const backendUrl = getBackendBase();
-        const link = document.createElement('a');
-        link.href = downloadUrl.startsWith('http') ? downloadUrl : `${backendUrl}${downloadUrl}`;
-        link.download = response.data.filename;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        await reportAPI.downloadBlob(response.data.filename);
         message.success(`已导出为 ${format.toUpperCase()} 格式`);
       } else {
         message.error(response.error || '导出失败');
@@ -816,57 +841,6 @@ const ReportPage: React.FC = () => {
   const handleGoToQA = () => {
     if (!report) return;
     navigate('/qa', { state: { reportContent: report.content, reportTopic: report.topic } });
-  };
-
-  const handleGeneratePPT = async () => {
-    if (!report) return;
-
-    pptAbortRef.current?.abort();
-    const controller = new AbortController();
-    pptAbortRef.current = controller;
-    setPptLoading(true);
-    try {
-      const response = await pptAPI.generateAndWait(
-        {
-          report_content: report.content,
-          template: pptConfig.template,
-          style: pptConfig.style,
-          options: {
-            canvas_format: pptConfig.canvasFormat,
-            color_scheme: pptConfig.colorScheme,
-            custom_colors: pptConfig.customColors,
-          },
-        },
-        undefined,
-        controller.signal,
-      );
-
-      if (controller.signal.aborted) return;
-
-      if (response.success && response.data) {
-        const backendUrl = getBackendBase();
-        const rawPath = response.data.pptx_path || '';
-        const filename = rawPath.split(/[/\\]/).pop() || rawPath;
-        const downloadUrl = response.data.download_url || pptAPI.download(filename);
-        const link = document.createElement('a');
-        link.href = downloadUrl.startsWith('http') ? downloadUrl : `${backendUrl}${downloadUrl}`;
-        link.download = filename || `paperpilot_${pptConfig.template}.pptx`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        message.success('组会 PPT 生成成功！');
-        setShowPPTConfig(false);
-      } else {
-        message.error(response.error || 'PPT 生成失败');
-      }
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        message.error('生成 PPT 时出错，请重试');
-        console.error(error);
-      }
-    } finally {
-      setPptLoading(false);
-    }
   };
 
   const handleCopyReport = async () => {
@@ -959,10 +933,52 @@ const ReportPage: React.FC = () => {
     );
   };
 
-  const hasPaperSources = selectedPapers.length > 0 || uploadedFiles.length > 0;
+  const totalSourcesCount = selectedPapers.length + uploadedFiles.length;
+  const hasPaperSources = totalSourcesCount > 0;
+  const paperCompareInsufficient = researchMode === 'paper_compare' && totalSourcesCount < 2;
 
   return (
     <div style={{ padding: isMobile ? '4px 0' : '8px 0' }}>
+      {healthInfo?.checks?.llm_reachable === false && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="当前模型服务探活异常，生成任务可能失败"
+          description={healthInfo.checks.llm_error || '请检查后端 LLM API Key 或模型额度配置。'}
+          action={
+            <Button
+              size="small"
+              icon={<ReloadOutlined />}
+              onClick={() => {
+                healthAPI
+                  .check(true)
+                  .then((res) => {
+                    setHealthInfo(res);
+                    if (res?.checks?.llm_reachable) {
+                      message.success('模型服务探活已恢复');
+                    } else {
+                      message.warning(res?.checks?.llm_error || '模型服务仍不可达');
+                    }
+                  })
+                  .catch(() => message.error('探活请求失败'));
+              }}
+            >
+              重新检测
+            </Button>
+          }
+        />
+      )}
+
+      {healthInfo?.checks?.tavily_configured === false && (
+        <Alert
+          type="info"
+          showIcon
+          closable
+          style={{ marginBottom: 12 }}
+          message="联网检索降级提示：未配置 Tavily API Key，当前以 arXiv 学术库直连检索与本地 PDF 解析为主。"
+        />
+      )}
       {/* 模式选择栏 */}
       <div
         style={{
@@ -1066,6 +1082,8 @@ const ReportPage: React.FC = () => {
                         ? '例如：ReAct vs Tree of Thoughts Agent 推理框架对比'
                         : '例如：LLM Agent Long-Term Memory and Tool Calling Survey'
                   }
+                  maxLength={500}
+                  showCount
                   allowClear
                 />
               </Form.Item>
@@ -1243,13 +1261,31 @@ const ReportPage: React.FC = () => {
               <Form.Item name="additional_requirements" label="额外分析要求（可选）">
                 <TextArea
                   rows={2}
+                  maxLength={2000}
+                  showCount
                   placeholder="例如：重点拆解核心公式与显存复杂度、补充与 vLLM/SGLang 的对比表..."
                 />
               </Form.Item>
 
+              {paperCompareInsufficient && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  style={{ marginBottom: 12 }}
+                  message={`多篇对比至少需要 2 篇论文（当前已选 ${totalSourcesCount} 篇，还需 ${2 - totalSourcesCount} 篇）`}
+                />
+              )}
+
               <Form.Item style={{ marginBottom: 0 }}>
                 <Space direction="vertical" style={{ width: '100%' }} size={8}>
-                  <Button type="primary" htmlType="submit" loading={loading} block size="large">
+                  <Button
+                    type="primary"
+                    htmlType="submit"
+                    loading={loading}
+                    disabled={paperCompareInsufficient}
+                    block
+                    size="large"
+                  >
                     {loading
                       ? 'PaperPilot 正在深度分析...'
                       : researchMode === 'single_paper'
@@ -1338,16 +1374,6 @@ const ReportPage: React.FC = () => {
                       {isMobile ? '' : '导出 ▾'}
                     </Button>
                   </Dropdown>
-                  <Tooltip title="生成组会 PPT">
-                    <Button
-                      icon={<FilePptOutlined />}
-                      onClick={() => setShowPPTConfig(true)}
-                      size={isMobile ? 'small' : 'middle'}
-                      aria-label="生成组会 PPT"
-                    >
-                      {isMobile ? '' : '组会 PPT'}
-                    </Button>
-                  </Tooltip>
                   <Tooltip title="进入论文深度追问">
                     <Button
                       type="primary"
@@ -1404,12 +1430,37 @@ const ReportPage: React.FC = () => {
                 <Paragraph style={{ marginTop: 16, fontSize: 15, color: '#475569' }}>
                   {progressStatus || 'PaperPilot 正在执行学术解析与撰写...'}
                 </Paragraph>
-                <Paragraph style={{ marginTop: 6, fontSize: 13, color: '#94a3b8' }}>
+                <Paragraph style={{ marginTop: 6, fontSize: 13, color: '#64748b' }}>
+                  已耗时 {formatElapsedDuration(elapsedSeconds)} · 预计耗时约 30–90 秒（视论文页数与检索轮次而定）
+                </Paragraph>
+                <Paragraph style={{ marginTop: 2, fontSize: 12, color: '#94a3b8' }}>
                   可在上方实时查看 arXiv 检索、双栏 PDF 降噪与引用核验轨迹
                 </Paragraph>
               </div>
             ) : report ? (
               <MarkdownRenderer content={report.content} />
+            ) : traceStatus === 'interrupted' ? (
+              <Result
+                status="warning"
+                title="任务已停止"
+                subTitle="服务端已中止本次执行任务，未生成完整报告。您可以调整论文篮或要求后重新启动。"
+                extra={
+                  <Button type="primary" icon={<ReloadOutlined />} onClick={handleRetryLast}>
+                    重新生成
+                  </Button>
+                }
+              />
+            ) : traceStatus === 'failed' ? (
+              <Result
+                status="error"
+                title="任务执行失败"
+                subTitle={taskError || '模型服务暂时不可用或执行异常，请稍后重试。'}
+                extra={
+                  <Button type="primary" icon={<ReloadOutlined />} onClick={handleRetryLast}>
+                    重试任务
+                  </Button>
+                }
+              />
             ) : (
               <div style={{ textAlign: 'center', padding: '48px 0', color: '#94a3b8' }}>
                 <BookOutlined style={{ fontSize: 56, marginBottom: 14, color: '#cbd5e1' }} />
@@ -1422,7 +1473,7 @@ const ReportPage: React.FC = () => {
         </Col>
       </Row>
 
-      {/* arXiv 在线检索与加购抽屉 */}
+      {/* arXiv 在线检索与论文篮抽屉 */}
       <Drawer
         title="检索 arXiv 学术论文库"
         placement="right"
@@ -1697,114 +1748,6 @@ const ReportPage: React.FC = () => {
         />
       </Modal>
 
-      {/* 组会 PPT 配置弹窗 */}
-      <Modal
-        title="一键生成组会 / 汇报 PPT"
-        open={showPPTConfig}
-        onCancel={() => setShowPPTConfig(false)}
-        footer={[
-          <Button key="cancel" onClick={() => setShowPPTConfig(false)}>
-            取消
-          </Button>,
-          <Button key="generate" type="primary" loading={pptLoading} onClick={handleGeneratePPT}>
-            生成 PPT
-          </Button>,
-        ]}
-        width={600}
-      >
-        <Form layout="vertical">
-          <Form.Item label="学术 / 汇报模板">
-            <Tabs
-              size="small"
-              items={[
-                {
-                  key: 'academic',
-                  label: <span><LayoutOutlined /> 学术与标准模板</span>,
-                  children: (
-                    <Select
-                      style={{ width: '100%' }}
-                      value={pptConfig.template}
-                      onChange={(value) => setPptConfig({ ...pptConfig, template: value })}
-                      optionLabelProp="label"
-                    >
-                      {(templateItems.length > 0
-                        ? templateItems
-                        : [
-                            { id: 'group_meeting', name: '组会论文精读', description: '动机 → 方法 → 实验与消融 → 启发讨论' },
-                            { id: 'survey_talk', name: '文献综述汇报', description: '脉络 → 技术分类 → 对比表 → 开放挑战' },
-                            { id: 'proposal_defense', name: '开题与答辩汇报', description: '背景 → 技术路线 → 实验规划 → 预期成果' },
-                          ]
-                      ).map((tpl) => {
-                        const val = tpl.id || tpl.name;
-                        return (
-                          <Select.Option key={val} value={val} label={tpl.name}>
-                            <div>
-                              <div style={{ fontWeight: 500 }}>{tpl.name}</div>
-                              <div style={{ fontSize: 12, color: '#64748b' }}>{tpl.description}</div>
-                            </div>
-                          </Select.Option>
-                        );
-                      })}
-                      {Object.entries(templates.layouts).map(([key, val]) => (
-                        <Select.Option key={key} value={key} label={key}>
-                          <div>
-                            <div style={{ fontWeight: 500 }}>{key}</div>
-                            <div style={{ fontSize: 12, color: '#999' }}>{val.summary || ''}</div>
-                          </div>
-                        </Select.Option>
-                      ))}
-                    </Select>
-                  ),
-                },
-                ...(Object.keys(templates.brands).length > 0
-                  ? [
-                      {
-                        key: 'brands',
-                        label: <span><ThunderboltOutlined /> 品牌模板</span>,
-                        children: (
-                          <Select
-                            style={{ width: '100%' }}
-                            value={pptConfig.template}
-                            onChange={(value) => setPptConfig({ ...pptConfig, template: value })}
-                          >
-                            {Object.entries(templates.brands).map(([key, val]) => (
-                              <Select.Option key={key} value={key}>
-                                {key} {val.summary ? `- ${val.summary}` : ''}
-                              </Select.Option>
-                            ))}
-                          </Select>
-                        ),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          </Form.Item>
-
-          <Form.Item label="画布比例">
-            <Select
-              value={pptConfig.canvasFormat}
-              onChange={(value: CanvasFormat) => setPptConfig({ ...pptConfig, canvasFormat: value })}
-            >
-              <Select.Option value="ppt169">16:9 宽屏（组会推荐）</Select.Option>
-              <Select.Option value="ppt43">4:3 标准</Select.Option>
-              <Select.Option value="a4">A4 打印版</Select.Option>
-            </Select>
-          </Form.Item>
-
-          <Form.Item label="配色方案">
-            <Select
-              value={pptConfig.colorScheme}
-              onChange={(value) => setPptConfig({ ...pptConfig, colorScheme: value })}
-            >
-              <Select.Option value="blue">学术深蓝</Select.Option>
-              <Select.Option value="green">清雅墨绿</Select.Option>
-              <Select.Option value="red">答辩砖红</Select.Option>
-            </Select>
-          </Form.Item>
-        </Form>
-      </Modal>
-
       <Drawer
         title="Agent 工具配置"
         placement="right"
@@ -1818,6 +1761,7 @@ const ReportPage: React.FC = () => {
           onGroupChange={setToolGroup}
           onToggleTool={handleToggleTool}
           togglingTool={togglingTool}
+          canToggle={isAdmin}
         />
       </Drawer>
 

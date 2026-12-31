@@ -46,6 +46,7 @@ data/ppt/*
 data/ppt_projects/*
 data/memory/*
 data/papers/
+data/qa_history/
 !data/uploads/.gitkeep
 !data/exports/.gitkeep
 !data/ppt/.gitkeep
@@ -100,6 +101,7 @@ backend/data/papers/
 backend/data/traces/
 backend/data/tasks.json
 backend/data/qa_history.json
+backend/data/qa_history/
 backend/data/users.json
 !backend/data/uploads/.gitkeep
 !backend/data/exports/.gitkeep

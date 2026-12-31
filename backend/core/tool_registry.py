@@ -53,7 +53,7 @@ class Tool:
 TOOL_GROUP_MAP = {
     "full": {
         "web_search", "read_file", "write_file", "run_code",
-        "generate_report", "modify_report", "generate_ppt", "ask_user",
+        "generate_report", "modify_report", "ask_user",
         "arxiv_search", "fetch_arxiv_paper", "verify_citations",
     },
     "search_only": {"web_search", "read_file", "arxiv_search", "fetch_arxiv_paper"},
@@ -61,7 +61,6 @@ TOOL_GROUP_MAP = {
         "web_search", "read_file", "write_file", "generate_report", "modify_report",
         "arxiv_search", "fetch_arxiv_paper", "verify_citations",
     },
-    "ppt": {"web_search", "read_file", "generate_report", "generate_ppt", "arxiv_search", "fetch_arxiv_paper"},
     "code": {"web_search", "read_file", "write_file", "run_code", "arxiv_search", "fetch_arxiv_paper"},
     "qa": {"web_search", "read_file", "arxiv_search", "fetch_arxiv_paper", "verify_citations"},
 }

@@ -30,48 +30,60 @@ class ReportService:
         self.export_dir = export_dir
         os.makedirs(export_dir, exist_ok=True)
 
+    def _target_export_dir(self, subdir: Optional[str] = None) -> str:
+        if not subdir:
+            return self.export_dir
+        from utils.path_security import validate_safe_id
+        safe_sub = validate_safe_id(subdir, "user_id")
+        target = os.path.join(self.export_dir, safe_sub)
+        os.makedirs(target, exist_ok=True)
+        return target
+
     async def export_report(
         self,
         content: str,
         format: str,
-        filename: str
+        filename: str,
+        subdir: Optional[str] = None,
     ) -> str:
         """
-        导出报告
+        导出报告（支持按用户子目录隔离）
 
         Args:
             content: 报告内容
             format: 输出格式 (markdown, word, pdf)
             filename: 文件名
+            subdir: 可选的用户隔离安全子目录名
 
         Returns:
             文件路径
         """
+        target_dir = self._target_export_dir(subdir)
         if format == "markdown":
-            return await self._export_markdown(content, filename)
+            return await self._export_markdown(content, filename, export_dir=target_dir)
         elif format == "word":
-            return await self._export_word(content, filename)
+            return await self._export_word(content, filename, export_dir=target_dir)
         elif format == "pdf":
-            return await self._export_pdf(content, filename)
+            return await self._export_pdf(content, filename, export_dir=target_dir)
         else:
             raise ValueError(f"不支持的格式: {format}")
 
-    async def _export_markdown(self, content: str, filename: str) -> str:
+    async def _export_markdown(self, content: str, filename: str, export_dir: Optional[str] = None) -> str:
         """导出为Markdown格式"""
         safe_name = sanitize_filename(filename)
-        file_path = str(safe_resolve_under(self.export_dir, f"{safe_name}.md"))
+        file_path = str(safe_resolve_under(export_dir or self.export_dir, f"{safe_name}.md"))
 
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(content)
 
         return file_path
 
-    async def _export_word(self, content: str, filename: str) -> str:
+    async def _export_word(self, content: str, filename: str, export_dir: Optional[str] = None) -> str:
         """导出为Word格式"""
         import re
 
         safe_name = sanitize_filename(filename)
-        file_path = str(safe_resolve_under(self.export_dir, f"{safe_name}.docx"))
+        file_path = str(safe_resolve_under(export_dir or self.export_dir, f"{safe_name}.docx"))
 
         doc = Document()
 
@@ -184,13 +196,13 @@ class ReportService:
         await asyncio.to_thread(doc.save, file_path)
         return file_path
 
-    async def _export_pdf(self, content: str, filename: str) -> str:
+    async def _export_pdf(self, content: str, filename: str, export_dir: Optional[str] = None) -> str:
         """导出为PDF格式"""
         import re
         from xml.sax.saxutils import escape as xml_escape
 
         safe_name = sanitize_filename(filename)
-        file_path = str(safe_resolve_under(self.export_dir, f"{safe_name}.pdf"))
+        file_path = str(safe_resolve_under(export_dir or self.export_dir, f"{safe_name}.pdf"))
 
         # 注册中文字体（进程级缓存，避免每次导出递归扫描字体目录）
         global _CACHED_PDF_FONT_NAME

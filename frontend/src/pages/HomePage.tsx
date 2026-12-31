@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Card, Col, Input, List, Row, Space, Tag, Typography } from 'antd';
+import { Button, Card, Col, Input, List, Row, Space, Tag, Typography, message } from 'antd';
 import {
   ArrowRightOutlined,
   BookOutlined,
   ClockCircleOutlined,
   ExperimentOutlined,
-  FilePptOutlined,
   FileTextOutlined,
   QuestionCircleOutlined,
   RocketOutlined,
@@ -15,6 +14,7 @@ import { useNavigate } from 'react-router-dom';
 import { reportAPI } from '../services/api';
 import { useResponsive } from '../hooks/useResponsive';
 import { ResearchMode } from '../types';
+import { formatShanghaiDateTime } from '../utils';
 
 const { Title, Paragraph, Text } = Typography;
 
@@ -85,7 +85,7 @@ const HomePage: React.FC = () => {
   const handleQuickStart = (rawValue?: string) => {
     const trimmed = (rawValue ?? quickInput).trim();
     if (!trimmed) {
-      navigate('/report');
+      message.warning('请输入 arXiv ID 或研究主题，或点击下方快速体验示例');
       return;
     }
     const idMatches = trimmed.match(/\b\d{4}\.\d{4,5}(?:v\d+)?\b/gi);
@@ -123,7 +123,7 @@ const HomePage: React.FC = () => {
       icon: <BookOutlined style={{ fontSize: 26, color: '#4f46e5' }} />,
       bg: '#eef2ff',
       title: 'arXiv 检索与双栏精读',
-      description: '直连 arXiv API 检索加购，自动执行双栏 PDF 坐标重排、章节切分、[P页码] 锚点标注与 References 降噪',
+      description: '直连 arXiv API 检索并加入论文篮，自动执行双栏 PDF 坐标重排、章节切分、[P页码] 锚点标注与 References 降噪',
       action: () => navigate('/report', { state: { initialResearchMode: 'single_paper' } }),
     },
     {
@@ -141,19 +141,19 @@ const HomePage: React.FC = () => {
       action: () => navigate('/report', { state: { initialResearchMode: 'literature_review' } }),
     },
     {
-      icon: <FilePptOutlined style={{ fontSize: 26, color: '#dc2626' }} />,
-      bg: '#fee2e2',
-      title: '组会 PPT 与多轮追问',
-      description: '内置组会精读/综述汇报/开题答辩 PPT 模板，支持围绕精读笔记多轮追问方法细节与消融实验',
-      action: () => navigate('/ppt'),
+      icon: <QuestionCircleOutlined style={{ fontSize: 26, color: '#0d9488' }} />,
+      bg: '#ccfbf1',
+      title: '论文深度追问与归档',
+      description: '围绕精读笔记或文献综述发起多轮技术追问，拆解方法细节与消融实验，并按账号归档回溯',
+      action: () => navigate('/qa'),
     },
   ];
 
   const pipelineSteps = [
-    { num: '01', title: 'arXiv 检索 / 多 PDF 导入', desc: '粘贴 arXiv ID、在线检索加购论文篮，或直接拖拽多份本地论文 PDF' },
+    { num: '01', title: 'arXiv 检索 / 多 PDF 导入', desc: '粘贴 arXiv ID、在线检索加入论文篮，或直接拖拽多份本地论文 PDF' },
     { num: '02', title: '双栏结构化解析降噪', desc: '按几何坐标恢复双栏阅读顺序，自动切分章节并剥离尾部 References 噪音' },
     { num: '03', title: 'Agent 推理 + 引用核验', desc: '实时展示 ReAct 轨迹、沙箱数值计算，自动核验引用溯源率并生成 BibTeX' },
-    { num: '04', title: '追问深挖与组会 PPT', desc: '一键导出 Markdown/Word/PDF/.bib，或直接转入论文追问与组会 PPT 生成' },
+    { num: '04', title: '追问深挖与多格式归档', desc: '一键导出 Markdown/Word/PDF/.bib，或直接转入论文多轮追问与个人归档' },
   ];
 
   return (
@@ -174,7 +174,7 @@ const HomePage: React.FC = () => {
           PaperPilot · 学术论文精读与综述 Agent 引擎
         </Tag>
         <Title level={isMobile ? 3 : 2} style={{ margin: '0 0 10px', color: '#0f172a' }}>
-          从 arXiv 检索、双栏精读对比到组会 PPT 一站交付
+          从 arXiv 检索、双栏精读对比到文献综述一站交付
         </Title>
         <Paragraph style={{ fontSize: isMobile ? 14 : 15, color: '#475569', maxWidth: 680, margin: '0 auto 24px' }}>
           直接输入 arXiv ID（如 <code>1706.03762</code> 或多个 ID 对比）或领域综述主题，Agent 将自主完成论文检索、双栏章节解析、引用溯源核验与 BibTeX 导出。
@@ -293,7 +293,7 @@ const HomePage: React.FC = () => {
                         description={
                           <Space size={8} wrap>
                             <Text type="secondary" style={{ fontSize: 12 }}>
-                              {item.created_at ? new Date(item.created_at).toLocaleString('zh-CN') : ''}
+                              {item.created_at ? formatShanghaiDateTime(item.created_at) : ''}
                             </Text>
                             {typeof item.grounding_rate === 'number' && (
                               <Tag color={item.grounding_rate >= 0.9 ? 'success' : 'warning'} style={{ fontSize: 11, margin: 0 }}>

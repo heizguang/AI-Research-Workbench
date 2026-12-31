@@ -66,32 +66,26 @@ export interface CitationReport {
   bibtex: string;
 }
 
+// 认证用户模型
+export interface AuthUser {
+  id: string;
+  username: string;
+  email?: string;
+  nickname?: string;
+  role: 'admin' | 'user' | string;
+  created_at: string;
+  is_active: boolean;
+}
+
+export interface AuthTokenPayload {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  user: AuthUser;
+}
+
 // 报告格式
 export type ReportFormat = 'markdown' | 'word' | 'pdf';
-
-// PPT样式
-export type PPTStyle = 'professional' | 'creative' | 'minimal';
-
-// PPT画布格式
-export type CanvasFormat = 'ppt169' | 'ppt43' | 'xiaohongshu' | 'wechat' | 'moments' | 'story' | 'banner' | 'a4';
-
-// PPT图片风格
-export type ImageStyle = 'realistic' | 'cartoon' | 'abstract';
-
-// PPT配置
-export interface PPTConfig {
-  template: string;
-  style: PPTStyle;
-  canvasFormat: CanvasFormat;
-  imageGeneration: boolean;
-  imageStyle: ImageStyle;
-  colorScheme: 'blue' | 'green' | 'red' | 'custom';
-  customColors?: {
-    primary: string;
-    secondary: string;
-    accent: string;
-  };
-}
 
 // 报告章节
 export interface ReportSection {
@@ -110,14 +104,6 @@ export interface Report {
   created_at: string;
 }
 
-// PPT 模板项（兼容后端数组与分组结构）
-export interface PPTTemplateItem {
-  id?: string;
-  name: string;
-  description: string;
-  style?: PPTStyle | string;
-}
-
 // 后端结构化健康状态
 export interface HealthStatus {
   status: string;
@@ -126,6 +112,10 @@ export interface HealthStatus {
   timestamp?: string;
   checks?: {
     llm_configured?: boolean;
+    llm_reachable?: boolean;
+    llm_provider?: string | null;
+    llm_error?: string | null;
+    llm_checked_at?: string | null;
     tavily_configured?: boolean;
     tools_registered?: number;
     active_tasks?: number;
@@ -184,23 +174,6 @@ export interface MemoryItem {
   importance: number;
 }
 
-// PPT幻灯片
-export interface Slide {
-  slide_number: number;
-  title: string;
-  content: string[];
-  notes: string;
-  layout: string;
-}
-
-// PPT数据
-export interface PPTData {
-  pptx_path: string;
-  template: string;
-  style: PPTStyle;
-  download_url?: string;
-}
-
 // API响应
 export interface APIResponse<T = any> {
   success: boolean;
@@ -257,35 +230,6 @@ export interface AskQuestionRequest {
   session_id?: string;
   conversation_id?: string;
   messages?: Array<{ role: string; content: string }>;
-}
-
-// 样式配置类型
-export type VisualProfile = 'corporate_clear' | 'editorial_ink' | 'swiss_modernist' | 'product_launch';
-export type CommunicationProfile = 'business_report' | 'technical_explainer' | 'research_review' | 'keynote_story';
-export type DensityProfile = 'dense_reference' | 'balanced_brief' | 'low_density_stage';
-export type DeliveryContext = 'self-contained_reading_deck' | 'speaker-led_stage_deck' | 'hybrid_review_deck' | 'reference_or_appendix_deck';
-
-// 生成PPT请求
-export interface GeneratePPTRequest {
-  report_content: string;
-  template: string;
-  style: PPTStyle;
-  options?: {
-    canvas_format?: CanvasFormat;
-    image_generation?: boolean;
-    image_style?: ImageStyle;
-    color_scheme?: string;
-    custom_colors?: {
-      primary: string;
-      secondary: string;
-      accent: string;
-    };
-    // 样式配置
-    visual_profile?: VisualProfile;
-    communication_profile?: CommunicationProfile;
-    density_profile?: DensityProfile;
-    delivery_context?: DeliveryContext;
-  };
 }
 
 // 搜索请求

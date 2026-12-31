@@ -13,6 +13,7 @@ from typing import AsyncIterator, Dict, List, Optional
 from core.llm import LLM, LLMMessage, LLMConfig, StreamChunk, get_llm
 from core.tool_registry import ToolRegistry, registry
 from core.context_manager import ContextManager
+from utils.helpers import now_shanghai_iso, sanitize_output_references
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +58,7 @@ class LoopEvent:
         self.result = result
         self.status = status
         self.tokens = tokens
-        self.timestamp = timestamp or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        self.timestamp = timestamp or now_shanghai_iso()
         self.duration = duration
 
     def to_dict(self) -> Dict:
@@ -127,9 +128,10 @@ class AgentLoopEngine:
         self.llm = llm or get_llm()
         self.tool_registry = tool_registry or registry
         self._interrupt_flags: Dict[str, asyncio.Event] = {}
+        self._running_tasks: Dict[str, asyncio.Task] = {}
         self._task_semaphore = asyncio.Semaphore(MAX_CONCURRENT)  # 任务级并发控制
         self._task_channels: Dict[str, _TaskStreamChannel] = {}  # 非阻塞可回放事件通道
-        self._task_configs: Dict[str, dict] = {}  # 任务配置（model, tool_group）
+        self._task_configs: Dict[str, dict] = {}  # 任务配置（model, tool_group, user_id）
 
     def _cleanup_expired_channels(self):
         now = time.monotonic()
@@ -140,12 +142,21 @@ class AgentLoopEngine:
         for tid in expired:
             self._task_channels.pop(tid, None)
             self._task_configs.pop(tid, None)
+            self._running_tasks.pop(tid, None)
 
-    def interrupt(self, task_id: str):
-        """中断任务"""
+    def interrupt(self, task_id: str) -> bool:
+        """中断任务：同时置位中断标志并取消正在运行的后台协程，确保服务端真正停止"""
+        stopped = False
         if task_id in self._interrupt_flags:
             self._interrupt_flags[task_id].set()
-            logger.info(f"[AgentLoop] 任务 {task_id} 收到中断信号")
+            stopped = True
+        running_task = self._running_tasks.get(task_id)
+        if running_task and not running_task.done():
+            running_task.cancel()
+            stopped = True
+        if stopped:
+            logger.info(f"[AgentLoop] 任务 {task_id} 已触发中断并取消后台执行")
+        return stopped
 
     async def run_in_background(
         self,
@@ -157,6 +168,7 @@ class AgentLoopEngine:
         context_strategy: str = "sliding_window",
         research_mode: Optional[str] = None,
         arxiv_ids: Optional[List[str]] = None,
+        user_id: Optional[str] = None,
     ):
         """后台执行 Agent Loop，将事件发布到可回放通道供 SSE 消费"""
         self._cleanup_expired_channels()
@@ -167,6 +179,7 @@ class AgentLoopEngine:
             "model": model,
             "tool_group": tool_group,
             "research_mode": research_mode,
+            "user_id": user_id,
         }
 
         async def _runner():
@@ -178,15 +191,20 @@ class AgentLoopEngine:
                         context_strategy=context_strategy,
                         research_mode=research_mode,
                         arxiv_ids=arxiv_ids,
+                        user_id=user_id,
                     ):
                         channel.publish(("step", event))
+            except asyncio.CancelledError:
+                logger.info(f"[AgentLoop] 后台任务 {task_id} 已取消")
+                channel.publish(("step", LoopEvent(loop=0, type="done", result="任务已被用户停止", status="interrupted")))
             except Exception as e:
                 logger.error(f"[AgentLoop] 后台任务异常: {e}")
                 channel.publish(("error", str(e)))
             finally:
+                self._running_tasks.pop(task_id, None)
                 channel.publish(("done", None))
 
-        asyncio.create_task(_runner())
+        self._running_tasks[task_id] = asyncio.create_task(_runner())
         return task_id
 
     async def run_file_report_in_background(
@@ -200,6 +218,7 @@ class AgentLoopEngine:
         file_paths: Optional[List[str]] = None,
         arxiv_ids: Optional[List[str]] = None,
         research_mode: Optional[str] = None,
+        user_id: Optional[str] = None,
     ):
         """后台执行论文/文档确定性流水线，将事件发布到可回放通道供 SSE 消费"""
         self._cleanup_expired_channels()
@@ -209,6 +228,7 @@ class AgentLoopEngine:
             "model": "file_report",
             "tool_group": "full",
             "research_mode": research_mode,
+            "user_id": user_id,
         }
 
         async def _runner():
@@ -221,15 +241,20 @@ class AgentLoopEngine:
                         file_paths=file_paths,
                         arxiv_ids=arxiv_ids,
                         research_mode=research_mode,
+                        user_id=user_id,
                     ):
                         channel.publish(("step", event))
+            except asyncio.CancelledError:
+                logger.info(f"[FileReport] 后台任务 {task_id} 已取消")
+                channel.publish(("step", LoopEvent(loop=0, type="done", result="任务已被用户停止", status="interrupted")))
             except Exception as e:
                 logger.error(f"[FileReport] 后台任务异常: {e}")
                 channel.publish(("error", str(e)))
             finally:
+                self._running_tasks.pop(task_id, None)
                 channel.publish(("done", None))
 
-        asyncio.create_task(_runner())
+        self._running_tasks[task_id] = asyncio.create_task(_runner())
         return task_id
 
     async def run_file_report(
@@ -243,12 +268,13 @@ class AgentLoopEngine:
         file_paths: Optional[List[str]] = None,
         arxiv_ids: Optional[List[str]] = None,
         research_mode: Optional[str] = None,
+        user_id: Optional[str] = None,
     ) -> AsyncIterator[LoopEvent]:
         """论文/文档流水线：多文档/arXiv双栏结构化解析 → SearchAgent(可选) → ReportAgent → Citation Grounding"""
         start_time = time.time()
         self._interrupt_flags[task_id] = asyncio.Event()
         final_status = "completed"
-        started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        started_at = now_shanghai_iso()
         pipeline_steps: List[Dict] = []
 
         all_files: List[str] = []
@@ -460,10 +486,14 @@ class AgentLoopEngine:
             yield LoopEvent(loop=0, stage="生成报告", type="done", result=report_content,
                             status="completed", duration=duration)
 
+        except asyncio.CancelledError:
+            final_status = "interrupted"
+            logger.info(f"[FileReport] 任务 {task_id} 已被取消")
+            raise
         except Exception as e:
             final_status = "failed"
             logger.error(f"[FileReport] 任务异常: {e}", exc_info=True)
-            yield LoopEvent(type="error", content=f"论文/文档报告生成失败: {str(e)}")
+            yield LoopEvent(type="error", content=f"论文/文档报告生成失败: {self.llm._classify_llm_error(e)}")
         finally:
             self._interrupt_flags.pop(task_id, None)
             self._save_trace(
@@ -471,6 +501,7 @@ class AgentLoopEngine:
                 f"论文流水线({effective_mode or 'document'}): {topic}",
                 {"started_at": started_at, "messages": pipeline_steps, "token_budget": {"used": 0}},
                 final_status,
+                user_id=user_id,
             )
 
     async def stream_events(self, task_id: str, heartbeat_interval: float = 15.0) -> AsyncIterator[Optional[LoopEvent]]:
@@ -511,6 +542,7 @@ class AgentLoopEngine:
         context_strategy: str = "sliding_window",
         research_mode: Optional[str] = None,
         arxiv_ids: Optional[List[str]] = None,
+        user_id: Optional[str] = None,
     ) -> AsyncIterator[LoopEvent]:
         """执行 Agent Loop（内部实现）"""
         task_id = task_id or str(uuid.uuid4())[:8]
@@ -623,6 +655,7 @@ class AgentLoopEngine:
                 tool_calls = []
                 total_chunks = 0
                 llm_ok = False
+                last_llm_err: Optional[Exception] = None
 
                 for attempt in range(MAX_LLM_RETRIES + 1):
                     full_content = ""
@@ -642,7 +675,11 @@ class AgentLoopEngine:
                                 tool_calls.append(chunk.tool_call)
                         llm_ok = True
                         break
+                    except asyncio.CancelledError:
+                        final_status = "interrupted"
+                        raise
                     except Exception as e:
+                        last_llm_err = e
                         logger.error(f"[AgentLoop] LLM 调用失败（尝试 {attempt+1}/{MAX_LLM_RETRIES+1}）: {e}")
                         if total_chunks > 0:
                             # 已向用户流出部分内容，重试会重复输出，直接失败
@@ -655,9 +692,14 @@ class AgentLoopEngine:
 
                 if not llm_ok:
                     final_status = "llm_error"
+                    friendly_msg = (
+                        self.llm._classify_llm_error(last_llm_err)
+                        if last_llm_err is not None
+                        else "模型服务暂时不可用，请检查配置或稍后重试。"
+                    )
                     yield LoopEvent(
                         loop=loop_num, type="done",
-                        result="模型服务暂时不可用，请稍后重试。", status="llm_error",
+                        result=friendly_msg, content=friendly_msg, status="llm_error",
                         duration=round(time.time() - loop_start_time, 1)
                     )
                     return
@@ -673,11 +715,12 @@ class AgentLoopEngine:
 
                 # --- 无工具调用 → 任务完成 ---
                 if not tool_calls:
-                    logger.info(f"[AgentLoop] 任务完成 | 最终回复长度: {len(full_content)}")
+                    sanitized_final = sanitize_output_references(full_content)
+                    logger.info(f"[AgentLoop] 任务完成 | 最终回复长度: {len(sanitized_final)}")
                     final_status = "completed"
                     yield LoopEvent(
                         loop=loop_num, type="done",
-                        result=full_content, status="completed",
+                        result=sanitized_final, status="completed",
                         duration=round(time.time() - loop_start_time, 1)
                     )
                     return
@@ -805,31 +848,43 @@ class AgentLoopEngine:
                 duration=round(time.time() - loop_start_time, 1)
             )
 
+        except asyncio.CancelledError:
+            final_status = "interrupted"
+            logger.info(f"[AgentLoop] 任务 {task_id} 已被取消")
+            raise
         finally:
             total_elapsed = round(time.time() - loop_start_time, 2)
             trace = context.to_trace()
             logger.info(f"[AgentLoop] ========== 任务结束 ==========")
-            logger.info(f"[AgentLoop] task_id: {task_id}")
+            logger.info(f"[AgentLoop] task_id: {task_id} | status: {final_status}")
             logger.info(f"[AgentLoop] 总耗时: {total_elapsed}s | 总 token: {context.get_token_count()}")
             logger.info(f"[AgentLoop] ================================")
 
             self._interrupt_flags.pop(task_id, None)
             self.tool_registry.clear_task_context()
-            self._save_trace(task_id, goal, trace, final_status)
+            self._save_trace(task_id, goal, trace, final_status, user_id=user_id)
 
-    def _save_trace(self, task_id: str, goal: str, trace: Dict, status: str = "completed"):
-        """持久化执行轨迹"""
+    def _save_trace(
+        self,
+        task_id: str,
+        goal: str,
+        trace: Dict,
+        status: str = "completed",
+        user_id: Optional[str] = None,
+    ):
+        """持久化执行轨迹（附带 user_id 归属与 Asia/Shanghai 时间戳）"""
         try:
             traces_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "traces")
             os.makedirs(traces_dir, exist_ok=True)
 
             trace_data = {
                 "trace_id": task_id,
+                "user_id": user_id,
                 "goal": goal,
                 "status": status,
                 "total_tokens": trace.get("token_budget", {}).get("used", 0),
-                "started_at": trace.get("started_at"),
-                "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "started_at": trace.get("started_at") or now_shanghai_iso(),
+                "finished_at": now_shanghai_iso(),
                 "steps": trace.get("messages", [])
             }
 

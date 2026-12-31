@@ -40,10 +40,11 @@ class ConversationMemory:
 
     def add_message(self, role: str, content: str, metadata: Optional[Dict] = None):
         """添加消息到历史"""
+        from utils.helpers import now_shanghai_iso
         message = {
             "role": role,
             "content": content,
-            "timestamp": datetime.now().isoformat(),
+            "timestamp": now_shanghai_iso(),
             "metadata": metadata or {}
         }
         self.history.append(message)

@@ -44,18 +44,20 @@ def test_path_security_helpers(tmp_path):
     assert not is_sensitive_filename("data/reports/demo.md")
 
 
-def test_api_rejects_path_traversal(client):
-    assert client.get("/api/ppt/download/..%2F..%2Fbackend%2F.env").status_code in (400, 404)
-    assert client.get("/api/reports/..%5Cusers").status_code in (400, 404)
-    assert client.delete("/api/reports/..%5Cusers").status_code in (400, 404)
-    assert client.get("/api/agent-loop/..%5Cusers/trace").status_code in (400, 404)
+def test_api_rejects_path_traversal(client, admin_headers):
+    assert client.get("/api/ppt/download/..%2F..%2Fbackend%2F.env", headers=admin_headers).status_code in (400, 404)
+    assert client.get("/api/reports/..%5Cusers", headers=admin_headers).status_code in (400, 404)
+    assert client.delete("/api/reports/..%5Cusers", headers=admin_headers).status_code in (400, 404)
+    assert client.get("/api/agent-loop/..%5Cusers/trace", headers=admin_headers).status_code in (400, 404)
     assert client.post(
         "/api/documents/analyze",
         json={"file_path": "../backend/.env", "file_type": "txt", "action": "analyze"},
+        headers=admin_headers,
     ).status_code == 400
     assert client.post(
         "/api/agent-loop/run",
         json={"goal": "read secret", "file_path": "../backend/.env"},
+        headers=admin_headers,
     ).status_code == 400
 
 

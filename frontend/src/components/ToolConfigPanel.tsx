@@ -14,11 +14,10 @@ const { Text } = Typography;
 
 const TOOL_GROUPS: Record<string, { label: string; description: string }> = {
   full: { label: '全部工具（推荐）', description: '启用所有可用工具，适合深度开放式研究' },
-  report: { label: '报告生成', description: '搜索 + 文件读写 + 报告生成与修改' },
-  search_only: { label: '仅搜索调研', description: '仅调用搜索与读文件工具，不生成产物' },
-  ppt: { label: 'PPT 制作', description: '搜索 + 报告 + PPT 自动化生成' },
-  code: { label: '数据分析', description: '搜索 + Python 沙箱计算 + 文件读写' },
-  qa: { label: '智能问答', description: '搜索 + 读文件，适合基于报告的追问' },
+  report: { label: '报告生成', description: '学术检索 + 文件读写 + 报告生成与引用核验' },
+  search_only: { label: '仅搜索调研', description: '仅调用 arXiv / 联网搜索与读文件工具，不生成产物' },
+  code: { label: '数据分析', description: '检索 + Python 沙箱计算 + 文件读写' },
+  qa: { label: '智能问答', description: '检索 + 读文件 + 引用核验，适合基于报告的追问' },
 };
 
 const toolIcons: Record<string, React.ReactNode> = {
@@ -28,7 +27,6 @@ const toolIcons: Record<string, React.ReactNode> = {
   run_code: <CodeOutlined />,
   generate_report: <FileTextOutlined />,
   modify_report: <FileTextOutlined />,
-  generate_ppt: <FileTextOutlined />,
   ask_user: <QuestionCircleOutlined />,
 };
 
@@ -38,6 +36,7 @@ interface ToolConfigPanelProps {
   onGroupChange: (group: string) => void;
   onToggleTool: (toolName: string) => void;
   togglingTool?: string | null;
+  canToggle?: boolean;
 }
 
 const ToolConfigPanel: React.FC<ToolConfigPanelProps> = ({
@@ -46,6 +45,7 @@ const ToolConfigPanel: React.FC<ToolConfigPanelProps> = ({
   onGroupChange,
   onToggleTool,
   togglingTool,
+  canToggle = false,
 }) => {
   const currentGroupInfo = TOOL_GROUPS[selectedGroup];
 
@@ -54,7 +54,11 @@ const ToolConfigPanel: React.FC<ToolConfigPanelProps> = ({
       <Alert
         type="info"
         showIcon
-        message="工具开关作用于后端全局工具注册中心，修改后立即对后续任务生效。"
+        message={
+          canToggle
+            ? '工具开关作用于后端全局工具注册中心，修改后立即对后续任务生效。'
+            : '您可自由切换下方任务工具分组；全局工具启停开关仅限管理员调整。'
+        }
       />
 
       <Card
@@ -112,6 +116,7 @@ const ToolConfigPanel: React.FC<ToolConfigPanelProps> = ({
               <Switch
                 size="small"
                 checked={tool.enabled}
+                disabled={!canToggle}
                 loading={togglingTool === tool.name}
                 onChange={() => onToggleTool(tool.name)}
                 aria-label={`切换工具 ${tool.name}`}
